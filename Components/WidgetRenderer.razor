@@ -1,0 +1,699 @@
+@inject UiFeedbackService UiFeedback
+<div class="widget-card widget-mode-@CurrentMode @WidgetCardClass @(IsEditMode ? "widget-edit-mode" : "widget-use-mode") @(HideHeaders ? "headers-on-select" : "headers-always") @(HideHeaders && IsSelected ? "is-selected" : null) @(IsFloatingWindow ? "floating-widget-card" : null)"
+     data-widget-id="@Widget.Id"
+     data-locked="@IsInteractionLocked.ToString().ToLowerInvariant()"
+     data-floating="@IsFloatingWindow.ToString().ToLowerInvariant()"
+     tabindex="0"
+     style="@WidgetStyle"
+     @onmousedown="BringToFrontAsync"
+     @onclick:stopPropagation="true"
+     @onclick="SelectWidgetAsync">
+
+    @if (ShouldShowHeader)
+    {
+    <div class="widget-header @(CanEditLayout ? "drag-handle" : "widget-header-static")" @onmousedown="StartDrag">
+        <div class="widget-title-wrap">
+            <WidgetIcon Type="@Widget.Type" CssClass="widget-icon" />
+            <div class="widget-title-stack">
+                <span class="widget-title">@ResolvedTitle</span>
+            </div>
+        </div>
+
+        <div class="widget-actions">
+            <button type="button"
+                    class="widget-action-btn"
+                    title="Развернуть"
+                    @onclick:stopPropagation="true"
+                    @onclick="OpenExpandedView">
+                <span class="widget-action-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 4h6v6"></path>
+                        <path d="M20 4l-7 7"></path>
+                        <path d="M10 20H4v-6"></path>
+                        <path d="M4 20l7-7"></path>
+                    </svg>
+                </span>
+            </button>
+
+            @if (CanToggleFloating)
+            {
+                <button type="button"
+                        class="widget-action-btn @(IsFloatingWindow ? "active" : null)"
+                        title="@(IsFloatingWindow ? "Вернуть на холст" : "Вынести поверх")"
+                        @onclick:stopPropagation="true"
+                        @onclick="ToggleFloatingAsync">
+                    <span class="widget-action-icon" aria-hidden="true">
+                        @if (IsFloatingWindow)
+                        {
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 5h16v14H4z"></path>
+                                <path d="M9 9h6"></path>
+                                <path d="M9 13h6"></path>
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M5 5h14v10H5z"></path>
+                                <path d="M8 19h8"></path>
+                                <path d="M12 15v4"></path>
+                                <path d="M9 8h6"></path>
+                            </svg>
+                        }
+                    </span>
+                </button>
+            }
+
+            @if (CanEditLayout)
+            {
+                <div class="widget-more-group">
+                    <button type="button"
+                            class="widget-action-btn"
+                            title="Ещё"
+                            @onclick:stopPropagation="true"
+                            @onclick="ToggleWidgetMenu">
+                        <span class="widget-action-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <circle cx="12" cy="5" r="1.9"></circle>
+                                <circle cx="12" cy="12" r="1.9"></circle>
+                                <circle cx="12" cy="19" r="1.9"></circle>
+                            </svg>
+                        </span>
+                    </button>
+
+                    @if (showWidgetMenu)
+                    {
+                        <div class="widget-menu widget-action-menu" @onclick:stopPropagation="true">
+                            <button type="button" class="widget-menu-item" @onclick="OpenSettingsFromMenu">
+                                <span class="widget-menu-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 3v3"></path>
+                                        <path d="M12 18v3"></path>
+                                        <path d="M3 12h3"></path>
+                                        <path d="M18 12h3"></path>
+                                        <path d="m5.6 5.6 2.1 2.1"></path>
+                                        <path d="m16.3 16.3 2.1 2.1"></path>
+                                        <path d="m5.6 18.4 2.1-2.1"></path>
+                                        <path d="m16.3 7.7 2.1-2.1"></path>
+                                        <circle cx="12" cy="12" r="3.5"></circle>
+                                    </svg>
+                                </span>
+                                <div>
+                                    <div class="widget-menu-title">Настроить</div>
+                                    <div class="widget-menu-subtitle">Название, режим и вид отображения</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="widget-menu-item" @onclick="DuplicateFromMenuAsync">
+                                <span class="widget-menu-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="9" y="9" width="10" height="10" rx="2"></rect>
+                                        <path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"></path>
+                                    </svg>
+                                </span>
+                                <div>
+                                    <div class="widget-menu-title">Дублировать</div>
+                                    <div class="widget-menu-subtitle">Создать копию этого виджета</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="widget-menu-item" @onclick="ToggleLockFromMenuAsync">
+                                <span class="widget-menu-icon" aria-hidden="true">
+                                    @if (Widget.IsLocked)
+                                    {
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+                                            <path d="M9 11V8a3 3 0 0 1 6 0"></path>
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+                                            <path d="M8 11V8a4 4 0 1 1 8 0v3"></path>
+                                        </svg>
+                                    }
+                                </span>
+                                <div>
+                                    <div class="widget-menu-title">@(Widget.IsLocked ? "Снять фиксацию" : "Зафиксировать")</div>
+                                    <div class="widget-menu-subtitle">@(Widget.IsLocked ? "Разрешить перемещение и размер" : "Оставить виджет на месте")</div>
+                                </div>
+                            </button>
+
+                            @if (CanToggleFloating)
+                            {
+                                <button type="button" class="widget-menu-item" @onclick="ToggleFloatingFromMenuAsync">
+                                    <span class="widget-menu-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M5 5h14v10H5z"></path>
+                                            <path d="M8 19h8"></path>
+                                            <path d="M12 15v4"></path>
+                                            <path d="M9 8h6"></path>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="widget-menu-title">@(IsFloatingWindow ? "Вернуть на холст" : "Вынести поверх")</div>
+                                        <div class="widget-menu-subtitle">@(IsFloatingWindow ? "Снова показать в обычной сетке" : "Плавающее окно поверх интерфейса")</div>
+                                    </div>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <button type="button" class="widget-action-btn danger" title="Удалить" @onclick:stopPropagation="true" @onclick="DeleteWidgetAsync">
+                    <span class="widget-action-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M18 6L6 18"></path>
+                            <path d="M6 6l12 12"></path>
+                        </svg>
+                    </span>
+                </button>
+            }
+        </div>
+    </div>
+    }
+
+    <div class="widget-body @GetBodyClass(false)" @onmousedown:stopPropagation="true">
+        @RenderWidget(CurrentMode, false)
+    </div>
+
+    @if (CanEditLayout && (!HideHeaders || IsSelected))
+    {
+        <div class="resize-handle" title="Изменить размер" @onmousedown="StartResize"></div>
+    }
+</div>
+
+@if (showSettings)
+{
+    <div class="widget-overlay" @onclick="CloseSettings">
+        <div class="widget-modal settings-modal" @onclick:stopPropagation="true">
+            <div class="widget-modal-header">
+                <div>
+                    <div class="widget-modal-kicker">Настройки виджета</div>
+                    <h3>@ResolvedTitle</h3>
+                </div>
+                <button type="button" class="icon-btn subtle small" @onclick="CloseSettings">✕</button>
+            </div>
+
+            <div class="widget-settings-grid">
+                <label>
+                    <span>Название виджета</span>
+                    <input @bind="settingsTitle" @bind:event="oninput" placeholder="Название виджета" />
+                </label>
+
+                <div>
+                    <span>Режим отображения</span>
+                    <div class="widget-mode-switcher">
+                        @foreach (var mode in modes)
+                        {
+                            <button type="button"
+                                    class="widget-mode-btn @(settingsMode == mode.Id ? "active" : null)"
+                                    @onclick='() => settingsMode = mode.Id'>
+                                <strong>@mode.Title</strong>
+                                <small>@mode.Description</small>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @if (Widget.Type == "todo")
+                {
+                    <div class="widget-settings-stack todo-settings-stack">
+                        <section class="widget-setting-card inline-toggle-card">
+                            <div class="widget-setting-copy">
+                                <span>Представление задач</span>
+                                <small>Выбери, как показывать список дел в этом виджете.</small>
+                            </div>
+                            <div class="widget-view-switcher widget-view-switcher-block">
+                                <button type="button"
+                                        class="widget-view-btn @(settingsTodoView == "list" ? "active" : null)"
+                                        @onclick='() => settingsTodoView = "list"'>
+                                    Список
+                                </button>
+                                <button type="button"
+                                        class="widget-view-btn @(settingsTodoView == "kanban" ? "active" : null)"
+                                        @onclick='() => settingsTodoView = "kanban"'>
+                                    Канбан
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="widget-setting-card inline-toggle-card">
+                            <div class="widget-setting-copy">
+                                <span>Теги и метки в задачах</span>
+                                <small>Показывать приоритет, срок и связь с календарём внутри карточек.</small>
+                            </div>
+                            <div class="widget-setting-actions">
+                                <button type="button"
+                                        class="widget-switch @(settingsShowTaskTags ? "active" : null)"
+                                        @onclick="ToggleSettingsShowTags"
+                                        title="@(settingsShowTaskTags ? "Скрыть теги" : "Показать теги")"
+                                        aria-pressed="@(settingsShowTaskTags ? "true" : "false")">
+                                    <span class="widget-switch-track" aria-hidden="true">
+                                        <span class="widget-switch-thumb"></span>
+                                    </span>
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="widget-setting-card inline-toggle-card">
+                            <div class="widget-setting-copy">
+                                <span>Фильтры</span>
+                                <small>Показывать поиск, фильтр по статусу, сортировку и теги над списком задач.</small>
+                            </div>
+                            <div class="widget-setting-actions">
+                                <button type="button"
+                                        class="widget-switch @(settingsShowTaskFilters ? "active" : null)"
+                                        @onclick="ToggleSettingsShowFilters"
+                                        title="@(settingsShowTaskFilters ? "Скрыть фильтры" : "Показать фильтры")"
+                                        aria-pressed="@(settingsShowTaskFilters ? "true" : "false")">
+                                    <span class="widget-switch-track" aria-hidden="true">
+                                        <span class="widget-switch-thumb"></span>
+                                    </span>
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+                }
+            </div>
+
+            <div class="widget-modal-footer">
+                <button type="button" class="btn btn-dark" @onclick="SaveSettings">Сохранить</button>
+                <button type="button" class="btn btn-light" @onclick="CloseSettings">Отмена</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showExpanded)
+{
+    <div class="widget-overlay expanded-overlay" @onclick="CloseExpandedView">
+        <div class="widget-modal expanded-widget-modal" @onclick:stopPropagation="true">
+            <div class="widget-modal-header">
+                <div>
+                    <div class="widget-modal-kicker">Развёрнутый режим</div>
+                    <h3>@ResolvedTitle</h3>
+                </div>
+                <button type="button" class="icon-btn subtle small" @onclick="CloseExpandedView">✕</button>
+            </div>
+
+            <div class="widget-expanded-body @GetBodyClass(true)">
+                @RenderWidget("detailed", true)
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly (string Id, string Title, string Description)[] modes =
+    [
+        ("compact", "Компактный", "Только главное"),
+        ("normal", "Обычный", "Баланс информации"),
+        ("detailed", "Подробный", "Больше деталей")
+    ];
+
+    [Parameter, EditorRequired] public WidgetInstance Widget { get; set; } = default!;
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> OnDelete { get; set; }
+    [Parameter] public Action<WidgetInstance, MouseEventArgs>? OnStartDrag { get; set; }
+    [Parameter] public Action<WidgetInstance, MouseEventArgs>? OnStartResize { get; set; }
+    [Parameter] public EventCallback<WidgetInstance> OnBringToFront { get; set; }
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+    [Parameter] public EventCallback<WidgetInstance> OnDuplicate { get; set; }
+    [Parameter] public EventCallback<WidgetInstance> OnToggleLock { get; set; }
+    [Parameter] public EventCallback<WidgetInstance> OnToggleFloating { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public bool IsEditMode { get; set; }
+    [Parameter] public bool IsFloatingWindow { get; set; }
+    [Parameter] public bool IsSelected { get; set; }
+    [Parameter] public bool HideHeaders { get; set; } = true;
+
+    private bool showSettings;
+    private bool showExpanded;
+    private bool showWidgetMenu;
+    private string settingsTitle = string.Empty;
+    private string settingsMode = "normal";
+    private string settingsTodoView = "list";
+    private bool settingsShowTaskTags;
+    private bool settingsShowTaskFilters;
+
+    private string ResolvedTitle => string.IsNullOrWhiteSpace(Widget.Title) ? GetTitle(Widget.Type) : Widget.Title;
+    private string CurrentMode => NormalizeMode(Widget.DisplayMode);
+    private bool CanEditLayout => IsEditMode;
+    private bool ShouldShowHeader => IsFloatingWindow || !HideHeaders || IsSelected || showWidgetMenu || showSettings || showExpanded;
+    private bool IsInteractionLocked => !CanEditLayout || Widget.IsLocked;
+    private bool CanToggleFloating => IsEditMode && (Widget.Type == "timer" || Widget.Type == "todo");
+    private string WidgetCardClass => $"{(Widget.IsLocked ? "locked" : string.Empty)} {(CanEditLayout ? string.Empty : "layout-readonly")}".Trim();
+    private string WidgetStyle => $"left:{RenderX}px; top:{RenderY}px; width:{RenderWidth}px; min-height:{RenderHeight}px; z-index:{Widget.ZIndex};";
+    private int RenderX => IsFloatingWindow ? Widget.FloatingX : Widget.X;
+    private int RenderY => IsFloatingWindow ? Widget.FloatingY : Widget.Y;
+    private int RenderWidth => IsFloatingWindow ? Widget.FloatingWidth : Widget.Width;
+    private int RenderHeight => IsFloatingWindow ? Widget.FloatingHeight : Widget.Height;
+    private string ModeLabel
+    {
+        get
+        {
+            var modeLabel = CurrentMode switch
+            {
+                "compact" => "Компактный режим",
+                "detailed" => "Подробный режим",
+                _ => "Обычный режим"
+            };
+
+            if (Widget.Type == "todo")
+                return $"{modeLabel} · {(NormalizeTodoView(Widget.TodoView) == "kanban" ? "Канбан" : "Список")}";
+
+            return modeLabel;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!IsSelected)
+            showWidgetMenu = false;
+    }
+
+    private async Task SelectWidgetAsync()
+    {
+        if (!HideHeaders)
+            return;
+
+        if (!IsSelected)
+            await OnSelect.InvokeAsync(Widget.Id);
+    }
+
+    private async Task DeleteWidgetAsync()
+    {
+        var confirmed = await UiFeedback.ConfirmAsync(
+            "Удалить виджет?",
+            $"Виджет «{ResolvedTitle}» будет убран с холста.",
+            "Удалить",
+            "Отмена",
+            isDanger: true);
+
+        if (!confirmed)
+            return;
+
+        await OnDelete.InvokeAsync(Widget.Id);
+    }
+
+    private void StartDrag(MouseEventArgs e)
+    {
+        if (!CanEditLayout)
+            return;
+
+        OnStartDrag?.Invoke(Widget, e);
+    }
+
+    private void StartResize(MouseEventArgs e)
+    {
+        if (!CanEditLayout)
+            return;
+
+        OnStartResize?.Invoke(Widget, e);
+    }
+
+    private async Task BringToFrontAsync()
+    {
+        if (!CanEditLayout)
+            return;
+
+        await OnBringToFront.InvokeAsync(Widget);
+    }
+
+    private async Task DuplicateWidgetAsync()
+    {
+        await OnDuplicate.InvokeAsync(Widget);
+    }
+
+    private void ToggleWidgetMenu()
+    {
+        showWidgetMenu = !showWidgetMenu;
+    }
+
+    private void OpenSettingsFromMenu()
+    {
+        showWidgetMenu = false;
+        OpenSettings();
+    }
+
+    private async Task DuplicateFromMenuAsync()
+    {
+        showWidgetMenu = false;
+        await DuplicateWidgetAsync();
+    }
+
+    private async Task ToggleLockFromMenuAsync()
+    {
+        showWidgetMenu = false;
+        await ToggleLockAsync();
+    }
+
+    private async Task ToggleFloatingFromMenuAsync()
+    {
+        showWidgetMenu = false;
+        await ToggleFloatingAsync();
+    }
+
+    private async Task ToggleFloatingAsync()
+    {
+        if (!CanToggleFloating)
+            return;
+
+        await OnToggleFloating.InvokeAsync(Widget);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ToggleLockAsync()
+    {
+        if (!IsEditMode)
+            return;
+
+        await OnToggleLock.InvokeAsync(Widget);
+        await OnChanged.InvokeAsync();
+    }
+
+    private void OpenSettings()
+    {
+        if (!IsEditMode)
+            return;
+
+        settingsTitle = ResolvedTitle;
+        settingsMode = CurrentMode;
+        settingsTodoView = NormalizeTodoView(Widget.TodoView);
+        settingsShowTaskTags = Widget.ShowTaskTags;
+        settingsShowTaskFilters = Widget.ShowTaskFilters;
+        showSettings = true;
+        showExpanded = false;
+        showWidgetMenu = false;
+    }
+
+    private void CloseSettings()
+    {
+        showSettings = false;
+    }
+
+    private async Task SaveSettings()
+    {
+        Widget.Title = string.IsNullOrWhiteSpace(settingsTitle) ? GetTitle(Widget.Type) : settingsTitle.Trim();
+        Widget.DisplayMode = NormalizeMode(settingsMode);
+        if (Widget.Type == "todo")
+        {
+            Widget.TodoView = NormalizeTodoView(settingsTodoView);
+            Widget.ShowTaskTags = settingsShowTaskTags;
+            Widget.ShowTaskFilters = settingsShowTaskFilters;
+        }
+        showSettings = false;
+        await OnChanged.InvokeAsync();
+        UiFeedback.ShowSuccess("Настройки виджета сохранены.");
+        StateHasChanged();
+    }
+
+    private void ToggleSettingsShowTags()
+    {
+        settingsShowTaskTags = !settingsShowTaskTags;
+    }
+
+    private void ToggleSettingsShowFilters()
+    {
+        settingsShowTaskFilters = !settingsShowTaskFilters;
+    }
+
+    private void OpenExpandedView()
+    {
+        showExpanded = true;
+        showSettings = false;
+        showWidgetMenu = false;
+    }
+
+    private void CloseExpandedView()
+    {
+        showExpanded = false;
+    }
+
+    private async Task UpdateWeatherCityAsync(string city)
+    {
+        var nextCity = string.IsNullOrWhiteSpace(city) ? "Riga" : city.Trim();
+        if (string.Equals(Widget.WeatherCity, nextCity, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        Widget.WeatherCity = nextCity;
+        await OnChanged.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private RenderFragment RenderWidget(string displayMode, bool isExpanded) => builder =>
+    {
+        var seq = 0;
+        switch (Widget.Type)
+        {
+            case "todo":
+                builder.OpenComponent<TodoWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.AddAttribute(seq++, "ViewMode", NormalizeTodoView(Widget.TodoView));
+                builder.AddAttribute(seq++, "OnViewModeChanged", EventCallback.Factory.Create<string>(this, UpdateTodoView));
+                builder.AddAttribute(seq++, "ShowTags", Widget.ShowTaskTags);
+                builder.AddAttribute(seq++, "OnShowTagsChanged", EventCallback.Factory.Create<bool>(this, UpdateTodoShowTags));
+                builder.AddAttribute(seq++, "ShowFilters", Widget.ShowTaskFilters);
+                builder.AddAttribute(seq++, "OnShowFiltersChanged", EventCallback.Factory.Create<bool>(this, UpdateTodoShowFilters));
+                builder.CloseComponent();
+                break;
+            case "notes":
+                builder.OpenComponent<NotesWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "calendar":
+                builder.OpenComponent<CalendarWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "date":
+                builder.OpenComponent<DateWidget>(seq++);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "upcoming-events":
+                builder.OpenComponent<UpcomingEventsWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "weather":
+                builder.OpenComponent<WeatherWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.AddAttribute(seq++, "City", Widget.WeatherCity);
+                builder.AddAttribute(seq++, "CityChanged", EventCallback.Factory.Create<string>(this, UpdateWeatherCityAsync));
+                builder.CloseComponent();
+                break;
+            case "timer":
+                builder.OpenComponent<FocusTimerWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "stats":
+                builder.OpenComponent<StatisticsWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "habit":
+                builder.OpenComponent<HabitTrackerWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "overview":
+                builder.OpenComponent<OverviewWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "budget":
+                builder.OpenComponent<BudgetWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "projects":
+                builder.OpenComponent<ProjectWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "nutrition":
+                builder.OpenComponent<NutritionWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "activity":
+                builder.OpenComponent<ActivityWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            case "mood":
+                builder.OpenComponent<MoodWidget>(seq++);
+                builder.AddAttribute(seq++, "WorkspaceId", WorkspaceId);
+                builder.AddAttribute(seq++, "DisplayMode", displayMode);
+                builder.AddAttribute(seq++, "IsExpanded", isExpanded);
+                builder.CloseComponent();
+                break;
+            default:
+                builder.AddContent(seq++, "Неизвестный виджет");
+                break;
+        }
+    };
+
+    private string GetBodyClass(bool expanded) => expanded ? "widget-body-expanded" : $"widget-body-{CurrentMode}";
+
+    private async Task UpdateTodoView(string view)
+    {
+        Widget.TodoView = NormalizeTodoView(view);
+        await OnChanged.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private async Task UpdateTodoShowTags(bool show)
+    {
+        Widget.ShowTaskTags = show;
+        await OnChanged.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private async Task UpdateTodoShowFilters(bool show)
+    {
+        Widget.ShowTaskFilters = show;
+        await OnChanged.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private static string NormalizeMode(string? mode)
+        => mode is "compact" or "detailed" ? mode : "normal";
+
+    private static string NormalizeTodoView(string? view)
+        => view == "kanban" ? "kanban" : "list";
+
+    private static string GetTitle(string type) => WidgetCatalog.GetTitle(type);
+}

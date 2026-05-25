@@ -1,0 +1,246 @@
+@using System.Text.Json.Serialization
+@inject HttpClient Http
+
+<div class="weather-widget widget-content-shell @ModeCssClass">
+    <div class="weather-widget-head">
+        <div>
+            <div class="weather-kicker">Погода</div>
+            <strong>@LocationTitle</strong>
+        </div>
+        <button type="button" class="weather-refresh-btn" title="Обновить погоду" @onclick="LoadWeatherAsync" disabled="@isLoading">↻</button>
+    </div>
+
+    @if (IsDetailedOrExpanded)
+    {
+        <div class="weather-search-row">
+            <input class="weather-city-input" @bind="cityQuery" @bind:event="oninput" placeholder="Город" />
+            <button type="button" class="weather-city-btn" @onclick="LoadWeatherAsync" disabled="@isLoading">Показать</button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="weather-empty">Загружаю прогноз…</div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorText))
+    {
+        <div class="weather-empty error">@errorText</div>
+    }
+    else if (forecast is not null)
+    {
+        <div class="weather-current-card">
+            <div class="weather-condition-icon">@GetWeatherIcon(forecast.Current.WeatherCode)</div>
+            <div>
+                <div class="weather-temp">@FormatTemperature(forecast.Current.Temperature)</div>
+                <div class="weather-condition">@GetWeatherText(forecast.Current.WeatherCode)</div>
+            </div>
+            <div class="weather-meta">
+                <span>Ощущается @FormatTemperature(forecast.Current.ApparentTemperature)</span>
+                <span>Ветер @Math.Round(forecast.Current.WindSpeed) м/с</span>
+            </div>
+        </div>
+
+        @if (!IsCompact)
+        {
+            <div class="weather-days">
+                @foreach (var day in DailyItems.Take(IsExpanded ? 5 : 3))
+                {
+                    <div class="weather-day" @key="day.Date">
+                        <span>@day.Date.ToString("dd.MM")</span>
+                        <strong>@FormatTemperature(day.Max) / @FormatTemperature(day.Min)</strong>
+                        <small>@GetWeatherText(day.Code)</small>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="weather-footnote">Источник: Open-Meteo, без API-ключа.</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    [Parameter] public string City { get; set; } = "Riga";
+    [Parameter] public EventCallback<string> CityChanged { get; set; }
+
+    private string cityQuery = string.Empty;
+    private WeatherForecastResponse? forecast;
+    private string? resolvedLocation;
+    private string? errorText;
+    private bool isLoading;
+    private string loadedCity = string.Empty;
+
+    private bool IsCompact => DisplayMode == "compact" && !IsExpanded;
+    private bool IsDetailedOrExpanded => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsExpanded ? "weather-expanded" : IsCompact ? "weather-compact" : "weather-normal";
+    private string LocationTitle => string.IsNullOrWhiteSpace(resolvedLocation) ? ActiveCity : resolvedLocation;
+    private string ActiveCity => string.IsNullOrWhiteSpace(cityQuery) ? NormalizeCity(City) : cityQuery.Trim();
+    private IEnumerable<WeatherDayVm> DailyItems
+    {
+        get
+        {
+            if (forecast?.Daily?.Time is null)
+                yield break;
+
+            for (var i = 0; i < forecast.Daily.Time.Count; i++)
+            {
+                if (!DateTime.TryParse(forecast.Daily.Time[i], out var date))
+                    continue;
+
+                yield return new WeatherDayVm(
+                    date,
+                    GetAt(forecast.Daily.TemperatureMax, i),
+                    GetAt(forecast.Daily.TemperatureMin, i),
+                    (int)GetAt(forecast.Daily.WeatherCode, i));
+            }
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var incomingCity = NormalizeCity(City);
+        if (string.IsNullOrWhiteSpace(cityQuery))
+            cityQuery = incomingCity;
+
+        if (!string.Equals(incomingCity, loadedCity, StringComparison.OrdinalIgnoreCase) && !isLoading)
+        {
+            cityQuery = incomingCity;
+            await LoadWeatherForCurrentCityAsync(notifyParent: false);
+        }
+    }
+
+    private Task LoadWeatherAsync()
+        => LoadWeatherForCurrentCityAsync(notifyParent: true);
+
+    private async Task LoadWeatherForCurrentCityAsync(bool notifyParent)
+    {
+        var requestedCity = NormalizeCity(cityQuery);
+        cityQuery = requestedCity;
+
+        if (string.IsNullOrWhiteSpace(requestedCity))
+        {
+            errorText = "Введите город для прогноза.";
+            return;
+        }
+
+        isLoading = true;
+        errorText = null;
+
+        try
+        {
+            var encodedCity = Uri.EscapeDataString(requestedCity);
+            var geo = await Http.GetFromJsonAsync<GeoResponse>($"https://geocoding-api.open-meteo.com/v1/search?name={encodedCity}&count=1&language=ru&format=json");
+            var place = geo?.Results?.FirstOrDefault();
+            if (place is null)
+            {
+                errorText = "Город не найден. Попробуй другое название.";
+                forecast = null;
+                return;
+            }
+
+            var latitude = place.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var longitude = place.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var url = $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5";
+            forecast = await Http.GetFromJsonAsync<WeatherForecastResponse>(url);
+            resolvedLocation = string.IsNullOrWhiteSpace(place.Country)
+                ? place.Name
+                : $"{place.Name}, {place.Country}";
+            loadedCity = requestedCity;
+
+            if (notifyParent)
+                await CityChanged.InvokeAsync(requestedCity);
+        }
+        catch
+        {
+            errorText = "Не удалось загрузить погоду. Проверь подключение к интернету.";
+            forecast = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static string NormalizeCity(string? city)
+        => string.IsNullOrWhiteSpace(city) ? "Riga" : city.Trim();
+
+    private static double GetAt(List<double>? values, int index)
+        => values is not null && index >= 0 && index < values.Count ? values[index] : 0;
+
+    private static string FormatTemperature(double value)
+        => $"{Math.Round(value):+0;-0;0}°";
+
+    private static string GetWeatherIcon(int code)
+        => code switch
+        {
+            0 => "☀️",
+            1 or 2 => "🌤️",
+            3 => "☁️",
+            45 or 48 => "🌫️",
+            51 or 53 or 55 or 56 or 57 => "🌦️",
+            61 or 63 or 65 or 66 or 67 or 80 or 81 or 82 => "🌧️",
+            71 or 73 or 75 or 77 or 85 or 86 => "❄️",
+            95 or 96 or 99 => "⛈️",
+            _ => "🌡️"
+        };
+
+    private static string GetWeatherText(int code)
+        => code switch
+        {
+            0 => "Ясно",
+            1 => "Преимущественно ясно",
+            2 => "Переменная облачность",
+            3 => "Пасмурно",
+            45 or 48 => "Туман",
+            51 or 53 or 55 => "Морось",
+            56 or 57 => "Ледяная морось",
+            61 or 63 or 65 => "Дождь",
+            66 or 67 => "Ледяной дождь",
+            71 or 73 or 75 => "Снег",
+            77 => "Снежная крупа",
+            80 or 81 or 82 => "Ливень",
+            85 or 86 => "Снегопад",
+            95 => "Гроза",
+            96 or 99 => "Гроза с градом",
+            _ => "Без данных"
+        };
+
+    private sealed record WeatherDayVm(DateTime Date, double Max, double Min, int Code);
+
+    private sealed class GeoResponse
+    {
+        [JsonPropertyName("results")] public List<GeoPlace>? Results { get; set; }
+    }
+
+    private sealed class GeoPlace
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+        [JsonPropertyName("country")] public string? Country { get; set; }
+        [JsonPropertyName("latitude")] public double Latitude { get; set; }
+        [JsonPropertyName("longitude")] public double Longitude { get; set; }
+    }
+
+    private sealed class WeatherForecastResponse
+    {
+        [JsonPropertyName("current")] public CurrentWeather Current { get; set; } = new();
+        [JsonPropertyName("daily")] public DailyWeather? Daily { get; set; }
+    }
+
+    private sealed class CurrentWeather
+    {
+        [JsonPropertyName("temperature_2m")] public double Temperature { get; set; }
+        [JsonPropertyName("apparent_temperature")] public double ApparentTemperature { get; set; }
+        [JsonPropertyName("weather_code")] public int WeatherCode { get; set; }
+        [JsonPropertyName("wind_speed_10m")] public double WindSpeed { get; set; }
+    }
+
+    private sealed class DailyWeather
+    {
+        [JsonPropertyName("time")] public List<string> Time { get; set; } = [];
+        [JsonPropertyName("temperature_2m_max")] public List<double> TemperatureMax { get; set; } = [];
+        [JsonPropertyName("temperature_2m_min")] public List<double> TemperatureMin { get; set; } = [];
+        [JsonPropertyName("weather_code")] public List<double> WeatherCode { get; set; } = [];
+    }
+}

@@ -1,0 +1,42 @@
+@if (SafeValues.Count == 0 || SafeValues.All(x => Math.Abs(x) < 0.001))
+{
+    <div class="mini-chart-empty">Нет данных</div>
+}
+else
+{
+    <svg class="mini-sparkline @CssClass" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="@AriaLabel">
+        <path d="M0,31 L@AreaPoints 100,31 Z" class="mini-sparkline-area"></path>
+        <polyline points="@LinePoints" class="mini-sparkline-line"></polyline>
+    </svg>
+}
+
+@code {
+    [Parameter] public IEnumerable<double>? Values { get; set; }
+    [Parameter] public string CssClass { get; set; } = string.Empty;
+    [Parameter] public string AriaLabel { get; set; } = "Мини-график";
+
+    private List<double> SafeValues => (Values ?? []).Select(x => double.IsFinite(x) ? x : 0d).ToList();
+
+    private string LinePoints => BuildPoints();
+    private string AreaPoints => BuildPoints();
+
+    private string BuildPoints()
+    {
+        var values = SafeValues;
+        if (values.Count == 0)
+            return string.Empty;
+
+        var max = values.Max();
+        var min = values.Min();
+        var range = Math.Max(1, max - min);
+        var step = values.Count == 1 ? 100d : 100d / (values.Count - 1);
+
+        return string.Join(" ", values.Select((value, index) =>
+        {
+            var x = index * step;
+            var normalized = (value - min) / range;
+            var y = 28 - normalized * 24;
+            return $"{x:0.##},{y:0.##}";
+        }));
+    }
+}

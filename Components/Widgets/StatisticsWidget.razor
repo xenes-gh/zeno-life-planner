@@ -1,0 +1,320 @@
+@inject PlannerStateService PlannerState
+@implements IDisposable
+
+<div class="stats-widget stats-live-card widget-content-shell @ModeCssClass @(IsExpanded ? "stats-expanded-dashboard" : null)">
+    @if (IsExpanded)
+    {
+        <div class="stats-expanded-layout">
+            <section class="stats-expanded-main">
+                <div class="stats-overview-grid">
+                    <div class="stats-summary-card"><span class="stats-summary-label">Выполнено задач</span><strong>@CompletedTasks</strong></div>
+                    <div class="stats-summary-card"><span class="stats-summary-label">Отметки привычек</span><strong>@HabitChecks</strong></div>
+                    <div class="stats-summary-card"><span class="stats-summary-label">В календаре</span><strong>@ScheduledTasks</strong></div>
+                    <div class="stats-summary-card"><span class="stats-summary-label">Фокус-минуты</span><strong>@TotalFocusMinutes</strong></div>
+                </div>
+
+                <div class="stats-score-card">
+                    <div>
+                        <div class="stats-section-title">Индекс ритма</div>
+                        <div class="stats-score-value">@ProductivityScore%</div>
+                    </div>
+                    <div class="stats-score-meta">
+                        <span class="stats-score-state">@ProductivityState</span>
+                        <small>@ProductivityHint</small>
+                    </div>
+                </div>
+
+                <div class="stats-focus-block expanded">
+                    <div class="stats-section-title">Фокус за неделю</div>
+                    @if (FocusMinutesByDay.All(x => x == 0) && HabitChecks == 0 && CompletedTasks == 0)
+                    {
+                        <div class="widget-empty-block compact-empty stats-empty-block">
+                            <div class="widget-empty-title">Пока мало данных</div>
+                            <p>Статистика оживает, когда ты завершаешь задачи, запускаешь таймер и отмечаешь привычки.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="bars compact-bars live-bars expanded">
+                            @foreach (var bar in FocusBarPairs)
+                            {
+                                <div class="bar @(bar.IsToday ? "active today" : "active")" style="height: @(bar.Height)px"></div>
+                            }
+                        </div>
+                        <div class="bar-labels">
+                            @foreach (var day in DayLabels)
+                            {
+                                <span>@day</span>
+                            }
+                        </div>
+
+                        <div class="focus-hours-block compact-metrics">
+                            <div>
+                                <div class="stats-section-title lower">Фокус-минуты</div>
+                                <div class="focus-hours-value">@TotalFocusMinutes мин</div>
+                            </div>
+                            <div>
+                                <div class="stats-section-title lower">Лучший день</div>
+                                <div class="focus-hours-value">@BestDayLabel</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <details class="expanded-side-disclosure">
+                <summary>Детали аналитики</summary>
+                <aside class="stats-expanded-side">
+                <div class="todo-expanded-card">
+                    <div class="todo-expanded-card-title">Основные выводы</div>
+                    <div class="stats-insight-list expanded">
+                        <div class="stats-insight-item">@TaskInsight</div>
+                        <div class="stats-insight-item">@HabitInsight</div>
+                        <div class="stats-insight-item">@FocusInsight</div>
+                        <div class="stats-insight-item">@LinkedFocusInsight</div>
+                        <div class="stats-insight-item">@CalendarInsight</div>
+                        <div class="stats-insight-item">@ActiveFocusInsight</div>
+                    </div>
+                </div>
+
+                <div class="todo-expanded-card">
+                    <div class="todo-expanded-card-title">Баланс недели</div>
+                    <div class="todo-expanded-kpi-grid">
+                        <div><span>Всего задач</span><strong>@TotalTasks</strong></div>
+                        <div><span>Просрочено</span><strong>@OverdueTasks</strong></div>
+                        <div><span>Средняя цель</span><strong>@AverageHabitGoal%</strong></div>
+                        <div><span>Связанный фокус</span><strong>@LinkedFocusSessions</strong></div>
+                    </div>
+                </div>
+
+                <div class="todo-expanded-card">
+                    <div class="todo-expanded-card-title">Рекомендации</div>
+                    <div class="notes-template-list">
+                        @foreach (var item in Recommendations)
+                        {
+                            <div>@item</div>
+                        }
+                    </div>
+                </div>
+            </aside>
+            </details>
+        </div>
+    }
+    else
+    {
+        <div class="stats-overview-grid @(IsCompact ? "compact-grid" : null)">
+            <div class="stats-summary-card">
+                <span class="stats-summary-label">Выполнено задач</span>
+                <strong>@CompletedTasks</strong>
+            </div>
+            <div class="stats-summary-card">
+                <span class="stats-summary-label">Отметки привычек</span>
+                <strong>@HabitChecks</strong>
+            </div>
+            <div class="stats-summary-card">
+                <span class="stats-summary-label">В календаре</span>
+                <strong>@ScheduledTasks</strong>
+            </div>
+            @if (IsDetailed)
+            {
+                <div class="stats-summary-card">
+                    <span class="stats-summary-label">Фокус-минуты</span>
+                    <strong>@TotalFocusMinutes</strong>
+                </div>
+            }
+        </div>
+
+        <div class="stats-score-card">
+            <div>
+                <div class="stats-section-title">Индекс ритма</div>
+                <div class="stats-score-value">@ProductivityScore%</div>
+            </div>
+            <div class="stats-score-meta">
+                <span class="stats-score-state">@ProductivityState</span>
+                <small>@ProductivityHint</small>
+            </div>
+        </div>
+
+        <div class="stats-focus-block">
+            <div class="stats-section-title">Фокус за неделю</div>
+            @if (FocusMinutesByDay.All(x => x == 0) && HabitChecks == 0 && CompletedTasks == 0)
+            {
+                <div class="widget-empty-block compact-empty stats-empty-block">
+                    <div class="widget-empty-title">Пока мало данных</div>
+                    <p>Статистика оживает, когда ты завершаешь задачи, запускаешь таймер и отмечаешь привычки.</p>
+                </div>
+            }
+            else
+            {
+                <div class="bars compact-bars live-bars">
+                    @foreach (var bar in FocusBarPairs)
+                    {
+                        <div class="bar @(bar.IsToday ? "active today" : "active")" style="height: @(bar.Height)px"></div>
+                    }
+                </div>
+                <div class="bar-labels">
+                    @foreach (var day in DayLabels)
+                    {
+                        <span>@day</span>
+                    }
+                </div>
+
+                @if (!IsCompact)
+                {
+                    <div class="focus-hours-block compact-metrics">
+                        <div>
+                            <div class="stats-section-title lower">Фокус-минуты</div>
+                            <div class="focus-hours-value">@TotalFocusMinutes мин</div>
+                        </div>
+                        <div>
+                            <div class="stats-section-title lower">Лучший день</div>
+                            <div class="focus-hours-value">@BestDayLabel</div>
+                        </div>
+                    </div>
+                }
+
+                <div class="stats-insight-list">
+                    <div class="stats-insight-item">@TaskInsight</div>
+                    @if (!IsCompact)
+                    {
+                        <div class="stats-insight-item">@HabitInsight</div>
+                    }
+                    @if (IsDetailed)
+                    {
+                        <div class="stats-insight-item">@FocusInsight</div>
+                        <div class="stats-insight-item">@LinkedFocusInsight</div>
+                        <div class="stats-insight-item">@CalendarInsight</div>
+                        <div class="stats-insight-item">@ActiveFocusInsight</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private static readonly string[] DayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private int CompletedTasks => Data.Todos.Count(x => x.Done);
+    private int TotalTasks => Data.Todos.Count;
+    private int OverdueTasks => Data.Todos.Count(x => !x.Done && x.DueDate is not null && x.DueDate.Value.Date < DateTime.Today);
+    private int HabitChecks => Data.Habits.Sum(x => HabitTrackingHelper.CountCompletedForWeek(x));
+    private int AverageHabitGoal => Data.Habits.Count == 0 ? 0 : (int)Math.Round(Data.Habits.Average(x => Math.Min(100, HabitTrackingHelper.CountCompletedForWeek(x) * 100d / Math.Max(1, x.TargetPerWeek))));
+    private int ScheduledTasks => Data.Todos.Count(x => !string.IsNullOrWhiteSpace(x.LinkedEventId));
+    private int LinkedFocusSessions => Data.FocusSessions.Count(x => !string.IsNullOrWhiteSpace(x.TaskTitle));
+    private string ActiveFocusTaskTitle => Data.Todos.FirstOrDefault(x => x.Id == Data.ActiveFocusTaskId && !x.Done)?.Text ?? string.Empty;
+    private int[] FocusMinutesByDay => BuildFocusMinutesByDay();
+    private IEnumerable<(int Height, bool IsToday)> FocusBarPairs => FocusMinutesByDay.Select((value, index) =>
+        (Math.Max(16, Math.Min(120, value == 0 ? 16 : 20 + value)), index == TodayIndex));
+    private int TotalFocusMinutes => FocusMinutesByDay.Sum();
+    private int ProductivityScore => BuildProductivityScore();
+    private bool IsCompact => DisplayMode == "compact";
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : IsCompact ? "is-compact" : "is-normal";
+    private string ProductivityState => ProductivityScore switch
+    {
+        >= 80 => "Сильный ритм",
+        >= 55 => "Хороший темп",
+        >= 30 => "Есть движение",
+        _ => "Нужно разогнаться"
+    };
+    private string ProductivityHint => CompletedTasks == 0 && TotalFocusMinutes == 0
+        ? "Начни с одной короткой сессии или маленькой задачи."
+        : "Индекс собирается из задач, календаря, привычек и фокус-сессий.";
+    private string BestDayLabel => GetBestDayLabel();
+    private string TaskInsight => TotalTasks == 0
+        ? "Пока нет задач. Добавь хотя бы одну, чтобы видеть живой прогресс."
+        : $"Завершено {CompletedTasks} из {TotalTasks} задач. Просрочено: {OverdueTasks}.";
+    private string HabitInsight => Data.Habits.Count == 0
+        ? "Привычки ещё не добавлены."
+        : $"Активных привычек: {Data.Habits.Count}, среднее выполнение недельной цели: {AverageHabitGoal}%.";
+    private string FocusInsight => TotalFocusMinutes == 0
+        ? "Фокус-сессий пока нет."
+        : $"Суммарно за неделю: {TotalFocusMinutes} минут фокуса.";
+    private string LinkedFocusInsight => LinkedFocusSessions == 0
+        ? "Фокус пока не связан с задачами."
+        : $"С задачами связаны {LinkedFocusSessions} фокус-сессий.";
+    private string CalendarInsight => ScheduledTasks == 0
+        ? "В календаре пока нет задач из списка дел."
+        : $"В календарь вынесено {ScheduledTasks} задач. Это помогает видеть реальные блоки работы.";
+    private string ActiveFocusInsight => string.IsNullOrWhiteSpace(ActiveFocusTaskTitle)
+        ? "Сейчас нет выбранной задачи для фокуса."
+        : $"Текущий фокус дня: {ActiveFocusTaskTitle}.";
+    private IEnumerable<string> Recommendations => BuildRecommendations();
+    private int TodayIndex => ((int)DateTime.Today.DayOfWeek + 6) % 7;
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+    }
+
+    private int BuildProductivityScore()
+    {
+        var taskScore = TotalTasks == 0 ? 0 : (int)Math.Round((double)CompletedTasks / TotalTasks * 35);
+        var habitScore = Math.Min(25, HabitChecks * 2);
+        var focusScore = Math.Min(30, TotalFocusMinutes / 4);
+        var linkedFocusBonus = Math.Min(10, LinkedFocusSessions * 2);
+        var calendarBonus = Math.Min(10, ScheduledTasks * 2);
+        return Math.Min(100, taskScore + habitScore + focusScore + linkedFocusBonus + calendarBonus);
+    }
+
+    private IEnumerable<string> BuildRecommendations()
+    {
+        var items = new List<string>();
+        if (OverdueTasks > 0)
+            items.Add($"Есть просроченные задачи: {OverdueTasks}. Стоит вынести их в ближайший план.");
+        if (ScheduledTasks == 0 && TotalTasks > 0)
+            items.Add("Ни одна задача не вынесена в календарь. Попробуй запланировать хотя бы один реальный блок.");
+        if (LinkedFocusSessions == 0 && TotalFocusMinutes > 0)
+            items.Add("Фокус-сессии идут без задач. Привязка к задаче даст более точную картину недели.");
+        if (HabitChecks < 3 && Data.Habits.Count > 0)
+            items.Add("Привычки отмечаются редко. Выбери 1–2 ключевые и закрой неделю на стабильный минимум.");
+        if (items.Count == 0)
+            items.Add("Темп выглядит устойчиво. Можно усилить результат за счёт календарных блоков и более чёткого фокуса дня.");
+        return items;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private int[] BuildFocusMinutesByDay()
+    {
+        var start = StartOfWeek(DateTime.Today);
+        var result = new int[7];
+
+        foreach (var session in Data.FocusSessions)
+        {
+            var index = (FocusSessionTimeline.GetRecordedAt(session).Date - start).Days;
+            if (index >= 0 && index < 7)
+                result[index] += session.DurationMinutes;
+        }
+
+        return result;
+    }
+
+    private string GetBestDayLabel()
+    {
+        var values = FocusMinutesByDay;
+        var max = values.Max();
+        if (max <= 0)
+            return "—";
+
+        var index = Array.IndexOf(values, max);
+        return DayLabels[index];
+    }
+
+    private static DateTime StartOfWeek(DateTime date)
+    {
+        var diff = ((int)date.DayOfWeek + 6) % 7;
+        return date.AddDays(-diff).Date;
+    }
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

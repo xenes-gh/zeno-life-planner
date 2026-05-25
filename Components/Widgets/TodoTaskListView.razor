@@ -1,0 +1,15 @@
+@using Microsoft.AspNetCore.Components
+
+<div class="todo-list modern-list enhanced-list">
+    @foreach (var task in Tasks)
+    {
+        <div class="todo-list-item-shell" data-task-id="@task.Id">
+            @TaskTemplate(task)
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TodoTaskItem> Tasks { get; set; } = Array.Empty<TodoTaskItem>();
+    [Parameter, EditorRequired] public RenderFragment<TodoTaskItem> TaskTemplate { get; set; } = default!;
+}

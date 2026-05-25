@@ -1,0 +1,408 @@
+@page "/workspace"
+@rendermode InteractiveServer
+
+<div class="workspace-shell @(isDarkTheme ? "theme-dark" : null)" data-theme="@(isDarkTheme ? "dark" : "light")" style="@WorkspaceStyle">
+    <div class="sidebar-region @(isSidebarCollapsed ? "is-collapsed" : "is-open")" aria-hidden="@isSidebarCollapsed">
+        <Sidebar OnAddWidget="AddWidget"
+                 OnStartLibraryDrag="StartLibraryDrag"
+                 OnEndLibraryDrag="EndLibraryDrag"
+                 Workspaces="workspaces"
+                 CurrentWorkspaceId="currentWorkspaceId"
+                 OnWorkspaceChanged="SwitchWorkspace"
+                 OnCreateWorkspace="CreateWorkspace"
+                 OnOpenWorkspaceSettings="ToggleWorkspaceMenu"
+                 CurrentWorkspaceAccent="@(showWorkspaceMenu ? workspaceDraftAccent : CurrentWorkspace.AccentColor)" />
+    </div>
+
+    <div class="workspace-main">
+        <TopBar CurrentWorkspaceId="currentWorkspaceId"
+                CurrentViewMode="viewMode"
+                Workspaces="workspaces"
+                IsDarkTheme="isDarkTheme"
+                OnWorkspaceChanged="SwitchWorkspace"
+                OnViewModeChanged="SetViewMode"
+                OnCreateWorkspace="CreateWorkspace"
+                OnToggleSidebar="ToggleSidebar"
+                OnToggleTheme="ToggleTheme"
+                IsSidebarCollapsed="isSidebarCollapsed"
+                OnQuickCapture="ToggleQuickCapture" />
+
+
+        @if (showQuickCapture)
+        {
+            <div class="workspace-inline-panel quick-capture-panel ds-panel">
+                <div class="quick-capture-header">
+                    <div>
+                        <h3>Быстрый ввод</h3>
+                        <p>Сохрани задачу, заметку или событие без перехода в большой модуль.</p>
+                    </div>
+                </div>
+
+                <div class="quick-capture-kinds">
+                    <button type="button" class="quick-capture-kind-btn @(quickCaptureKind == "task" ? "active" : null)" @onclick='() => SetQuickCaptureKind("task")'>Задача</button>
+                    <button type="button" class="quick-capture-kind-btn @(quickCaptureKind == "note" ? "active" : null)" @onclick='() => SetQuickCaptureKind("note")'>Заметка</button>
+                    <button type="button" class="quick-capture-kind-btn @(quickCaptureKind == "event" ? "active" : null)" @onclick='() => SetQuickCaptureKind("event")'>Событие</button>
+                </div>
+
+                <div class="quick-capture-form">
+                    <input class="quick-capture-input"
+                           @bind="quickCaptureText"
+                           @bind:event="oninput"
+                           placeholder="Коротко опиши, что нужно сохранить..." />
+                    <input type="date" value="@quickCaptureDateText" @onchange="OnQuickCaptureDateChanged" />
+                    <button type="button" class="btn btn-dark" @onclick="SubmitQuickCaptureAsync">Сохранить</button>
+                </div>
+
+                <div class="quick-capture-hint">Запись будет добавлена в текущее пространство «@CurrentWorkspace.Name».</div>
+            </div>
+        }
+
+        @if (viewMode == "today")
+        {
+            <TodayDashboard WorkspaceId="@currentWorkspaceId" WorkspaceName="@CurrentWorkspace.Name" />
+        }
+        else
+        {
+        <div class="canvas-toolbar">
+            <div class="canvas-title-block">
+                <div class="canvas-title-row">
+                    <h1>@CurrentWorkspace.Name</h1>
+                    <button type="button" class="workspace-edit-btn" title="Настроить пространство" @onclick="ToggleWorkspaceMenu">✎</button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(CurrentWorkspace.Description))
+                {
+                    <p class="canvas-description">@CurrentWorkspace.Description</p>
+                }
+
+                @if (showWorkspaceMenu)
+                {
+                    <button type="button"
+                            class="workspace-editor-backdrop"
+                            aria-label="Закрыть редактирование пространства"
+                            @onclick="CloseWorkspaceMenu">
+                    </button>
+
+                    <div class="workspace-editor-popover">
+                        <label>
+                            <span>Название</span>
+                            <input @bind="workspaceDraftName" @bind:event="oninput" />
+                        </label>
+
+                        <label>
+                            <span>Описание</span>
+                            <textarea @bind="workspaceDraftDescription" @bind:event="oninput" rows="3"></textarea>
+                        </label>
+
+                        <div class="workspace-color-block">
+                            <span>Акцент пространства</span>
+                            <div class="workspace-color-picker">
+                                @foreach (var color in accentPalette)
+                                {
+                                    <button type="button"
+                                            class="workspace-color-swatch @(workspaceDraftAccent == color ? "active" : null)"
+                                            style="@("background:" + color)"
+                                            @onclick='() => workspaceDraftAccent = color'>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="popover-actions popover-actions-equal">
+                            <button type="button"
+                                    class="workspace-danger-link"
+                                    disabled="@(workspaces.Count == 1)"
+                                    @onclick="DeleteCurrentWorkspace">
+                                Удалить
+                            </button>
+                            <button type="button" class="btn btn-light" @onclick="SaveWorkspaceDetails">Сохранить</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="canvas-tools-bar">
+                <div class="canvas-toolbar-actions">
+                    <div class="canvas-more-group">
+                        <button type="button"
+                                class="canvas-tool-btn canvas-more-btn canvas-settings-btn @(showCanvasMoreMenu ? "active" : null)"
+                                title="Настройки холста"
+                                aria-label="Настройки холста"
+                                @onclick="ToggleCanvasMoreMenu">
+                            <span class="toolbar-svg-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 7h16"></path>
+                                    <path d="M4 17h16"></path>
+                                    <circle cx="9" cy="7" r="2"></circle>
+                                    <circle cx="15" cy="17" r="2"></circle>
+                                </svg>
+                            </span>
+                        </button>
+
+                        @if (showCanvasMoreMenu)
+                        {
+                            <div class="canvas-more-menu">
+                                <button type="button"
+                                        class="canvas-more-item @(snapToGrid ? "active" : null)"
+                                        @onclick="ToggleSnapToGrid">
+                                    <span>Привязка к сетке</span>
+                                    <span class="canvas-more-state">@(snapToGrid ? "Вкл" : "Выкл")</span>
+                                </button>
+                                <button type="button" class="canvas-more-item @(hideWidgetHeaders ? "active" : null)"
+                                        @onclick="ToggleWidgetHeadersVisibility">
+                                    <span>Скрывать шапки виджетов</span>
+                                    <span class="canvas-more-state">@(hideWidgetHeaders ? "Да" : "Нет")</span>
+                                </button>
+                                <button type="button" class="canvas-more-item" @onclick="AutoArrangeWidgets">Разложить</button>
+                                <button type="button" class="canvas-more-item" @onclick='() => FloatFirstOrCreateWidget("timer")'>
+                                    <span>Вынести таймер поверх</span>
+                                    <span class="canvas-more-state">Desktop</span>
+                                </button>
+                                <button type="button" class="canvas-more-item" @onclick='() => FloatFirstOrCreateWidget("todo")'>
+                                    <span>Вынести список дел поверх</span>
+                                    <span class="canvas-more-state">Desktop</span>
+                                </button>
+                                <button type="button" class="canvas-more-item" @onclick="OpenSaveTemplateModal">Сохранить как шаблон</button>
+                            </div>
+                        }
+                    </div>
+
+                    <button type="button" class="btn btn-dark workspace-quick-capture-btn" @onclick="ToggleQuickCapture">Быстрый ввод</button>
+                </div>
+            </div>
+        </div>
+
+        @if (ShouldShowSaveOverlay)
+        {
+            <div class="save-overlay error">@SaveOverlayText</div>
+        }
+
+        <div class="canvas-wrap">
+            <div class="canvas @(string.IsNullOrWhiteSpace(draggedLibraryWidgetType) ? null : "canvas-drop-active")" @ref="canvasRef"
+                 @ondragover:preventDefault="true"
+                 @ondrop:preventDefault="true"
+                 @ondrop="HandleCanvasDrop"
+                 @onclick="CloseMenus">
+
+                @if (!string.IsNullOrWhiteSpace(draggedLibraryWidgetType))
+                {
+                    <div class="canvas-drop-hint">Отпусти, чтобы добавить: @GetDefaultWidgetTitle(draggedLibraryWidgetType!)</div>
+                }
+
+                @if (widgets.All(w => w.IsFloating))
+                {
+                    <div class="empty-state">
+                        <div>
+                            @if (widgets.Count == 0)
+                            {
+                                <h3>Добавь первый виджет на холст</h3>
+                                <p>Перетащи карточку из библиотеки слева или добавь её одним кликом.</p>
+                            }
+                            else
+                            {
+                                <h3>Виджеты вынесены поверх</h3>
+                                <p>Верни таймер или список дел из плавающего окна, чтобы снова увидеть его на холсте.</p>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @foreach (var widget in widgets.Where(w => !w.IsFloating).OrderBy(w => w.ZIndex))
+                {
+                    <WidgetRenderer @key="widget.Id"
+                                    Widget="widget"
+                                    OnDelete="RemoveWidget"
+                                    OnStartDrag="StartDrag"
+                                    OnStartResize="StartResize"
+                                    OnBringToFront="BringToFrontAsync"
+                                    OnSelect="SelectWidget"
+                                    IsSelected="@(selectedWidgetId == widget.Id)"
+                                    HideHeaders="@hideWidgetHeaders"
+                                    OnDuplicate="DuplicateWidgetAsync"
+                                    WorkspaceId="@currentWorkspaceId"
+                                    OnToggleLock="ToggleWidgetLockAsync"
+                                    OnToggleFloating="ToggleWidgetFloatingAsync"
+                                    OnChanged="HandleWidgetDefinitionChangedAsync"
+                                    IsEditMode="@(true)" />
+                }
+            </div>
+        </div>
+        }
+    </div>
+</div>
+
+@if (FloatingWidgets.Any())
+{
+    <div class="floating-widget-layer" @ref="floatingLayerRef" aria-label="Плавающие виджеты рабочего стола" style="@WorkspaceStyle">
+        @foreach (var widget in FloatingWidgets.OrderBy(w => w.ZIndex))
+        {
+            <WidgetRenderer @key="widget.Id"
+                            Widget="widget"
+                            OnDelete="RemoveWidget"
+                            OnStartDrag="StartDrag"
+                            OnStartResize="StartResize"
+                            OnBringToFront="BringToFrontAsync"
+                            OnSelect="SelectWidget"
+                            IsSelected="@(selectedWidgetId == widget.Id)"
+                            HideHeaders="@(false)"
+                            OnDuplicate="DuplicateWidgetAsync"
+                            WorkspaceId="@currentWorkspaceId"
+                            OnToggleLock="ToggleWidgetLockAsync"
+                            OnToggleFloating="ToggleWidgetFloatingAsync"
+                            OnChanged="HandleWidgetDefinitionChangedAsync"
+                            IsFloatingWindow="@(true)"
+                            IsEditMode="@(true)" />
+        }
+    </div>
+}
+
+@if (showCreateWorkspaceModal)
+{
+    <div class="template-overlay" @onclick="CloseCreateWorkspaceModal">
+        <div class="template-modal ds-panel" @onclick:stopPropagation="true">
+            <div class="template-modal-header create-workspace-modal-header">
+                <div>
+                    <div class="template-kicker ds-kicker">Новое пространство</div>
+                    <h3>Выбери шаблон</h3>
+                    <p>Можно начать с пустого холста, взять готовую структуру или использовать свой шаблон.</p>
+                </div>
+            </div>
+
+            <div class="template-name-block">
+                <label>
+                    <span>Название пространства</span>
+                    <input @bind="createWorkspaceName" @bind:event="oninput" placeholder="Например, Подготовка к сессии" />
+                </label>
+            </div>
+
+            <div class="template-section">
+                <div class="template-section-head">
+                    <h4>Пустые шаблоны</h4>
+                    <span>Для полной свободы</span>
+                </div>
+                <div class="template-grid">
+                    @foreach (var template in EmptyTemplates)
+                    {
+                        <button type="button"
+                                class="template-card @(selectedTemplateId == template.Id ? "selected" : null)"
+                                @onclick='() => SelectTemplate(template.Id)'>
+                            <div class="template-card-top">
+                                <span class="template-badge empty">Пустой</span>
+                                <span class="template-widget-count">@TemplateWidgetLabel(template)</span>
+                            </div>
+                            <div class="template-card-title">@template.Name</div>
+                            <p>@template.Description</p>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="template-section">
+                <div class="template-section-head">
+                    <h4>Готовые шаблоны</h4>
+                    <span>Быстрый старт по сценарию</span>
+                </div>
+                <div class="template-grid">
+                    @foreach (var template in ReadyTemplates)
+                    {
+                        <button type="button"
+                                class="template-card @(selectedTemplateId == template.Id ? "selected" : null)"
+                                @onclick='() => SelectTemplate(template.Id)'>
+                            <div class="template-card-top">
+                                <span class="template-badge ready">Готовый</span>
+                                <span class="template-widget-count">@TemplateWidgetLabel(template)</span>
+                            </div>
+                            <div class="template-card-title">@template.Name</div>
+                            <p>@template.Description</p>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (userTemplates.Count > 0)
+            {
+                <div class="template-section">
+                    <div class="template-section-head">
+                        <h4>Мои шаблоны</h4>
+                        <span>Сохранённые пользователем</span>
+                    </div>
+                    <div class="template-grid">
+                        @foreach (var template in userTemplates)
+                        {
+                            <div class="template-card-shell">
+                                <button type="button"
+                                        class="template-card @(selectedTemplateId == template.Id ? "selected" : null)"
+                                        @onclick='() => SelectTemplate(template.Id)'>
+                                    <div class="template-card-top">
+                                        <span class="template-badge user">Мой</span>
+                                        <span class="template-widget-count">@TemplateWidgetLabel(template)</span>
+                                    </div>
+                                    <div class="template-card-title">@template.Name</div>
+                                    <p>@template.Description</p>
+                                </button>
+                                <button type="button"
+                                        class="template-delete-btn"
+                                        title="Удалить шаблон"
+                                        aria-label="Удалить шаблон @template.Name"
+                                        @onclick:stopPropagation="true"
+                                        @onclick="@(() => DeleteUserTemplateAsync(template.Id))">
+                                    <span class="toolbar-svg-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4 7h16"></path>
+                                            <path d="M10 11v6"></path>
+                                            <path d="M14 11v6"></path>
+                                            <path d="M6 7l1 14h10l1-14"></path>
+                                            <path d="M9 7V4h6v3"></path>
+                                        </svg>
+                                    </span>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="template-modal-footer">
+                <button type="button" class="btn btn-dark" @onclick="CreateWorkspaceFromTemplate">Создать пространство</button>
+                <button type="button" class="btn btn-light" @onclick="CloseCreateWorkspaceModal">Отмена</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showSaveTemplateModal)
+{
+    <div class="template-overlay" @onclick="CloseSaveTemplateModal">
+        <div class="template-modal compact" @onclick:stopPropagation="true">
+            <div class="template-modal-header save-template-modal-header">
+                <div>
+                    <div class="template-kicker ds-kicker">Пользовательский шаблон</div>
+                    <h3>Сохранить текущее пространство</h3>
+                    <p>Будет сохранена структура холста: виджеты, их размеры и расположение. Данные внутри виджетов копироваться не будут.</p>
+                </div>
+            </div>
+
+            <div class="template-name-block two-fields">
+                <label>
+                    <span>Название шаблона</span>
+                    <input @bind="saveTemplateName" @bind:event="oninput" placeholder="Например, Мой учебный шаблон" />
+                </label>
+
+                <label>
+                    <span>Описание</span>
+                    <textarea @bind="saveTemplateDescription" @bind:event="oninput" rows="3" placeholder="Коротко опиши, для чего этот шаблон"></textarea>
+                </label>
+            </div>
+
+            <div class="template-preview-note">
+                <strong>@CurrentWorkspace.Name</strong>
+                <span>@TemplateWidgetLabel(widgets.Count)</span>
+            </div>
+
+            <div class="template-modal-footer">
+                <button type="button" class="btn btn-dark" @onclick="SaveCurrentWorkspaceAsTemplate">Сохранить шаблон</button>
+                <button type="button" class="btn btn-light" @onclick="CloseSaveTemplateModal">Отмена</button>
+            </div>
+        </div>
+    </div>
+}

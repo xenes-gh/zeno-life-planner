@@ -1,0 +1,44 @@
+@inject PlannerStateService PlannerState
+
+<div class="zen-widget-shell activity-widget @ModeCssClass">
+    <div class="zen-widget-hero compact">
+        <div>
+            <div class="zen-widget-kicker">Спорт</div>
+            <div class="zen-widget-title">Нагрузка недели</div>
+            <div class="zen-widget-value">@TotalMinutes мин</div>
+        </div>
+        <div class="zen-badge">@TotalSteps шагов</div>
+    </div>
+
+    <MiniSparkline Values="Trend.Select(x => (double)x)" AriaLabel="Тренд активности" />
+
+    <div class="zen-metric-grid">
+        <div><span>Сегодня</span><strong>@TodayMinutes мин</strong></div>
+        <div><span>Тренировок</span><strong>@Data.Activities.Count</strong></div>
+        <div><span>Интенсивность</span><strong>@TopIntensity</strong></div>
+    </div>
+
+    @if (IsDetailed)
+    {
+        <div class="zen-list-block">
+            @foreach (var item in Data.Activities.OrderByDescending(x => x.Date).Take(5))
+            {
+                <div class="zen-list-row" @key="item.Id"><strong>@item.Title</strong><span>@item.Minutes мин</span></div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private IEnumerable<int> Trend => WidgetAnalyticsService.BuildActivityMinutes(Data, DateTime.Today);
+    private int TotalMinutes => Data.Activities.Sum(x => x.Minutes);
+    private int TotalSteps => Data.Activities.Sum(x => x.Steps);
+    private int TodayMinutes => Data.Activities.Where(x => x.Date.Date == DateTime.Today).Sum(x => x.Minutes);
+    private string TopIntensity => Data.Activities.OrderByDescending(x => x.Minutes).FirstOrDefault()?.Intensity ?? "—";
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : DisplayMode == "compact" ? "is-compact" : "is-normal";
+}

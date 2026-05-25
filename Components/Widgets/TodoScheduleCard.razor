@@ -1,0 +1,33 @@
+@using Microsoft.AspNetCore.Components
+<div class="calendar-form-card todo-schedule-card">
+    <div class="todo-schedule-title">Добавить задачу в календарь</div>
+    <input class="todo-inline-input" type="date" value="@ScheduleDateText" @onchange="OnDateChanged" />
+    <label class="todo-checkbox-row">
+        <input type="checkbox" checked="@ScheduleAllDay" @onchange="OnAllDayChanged" />
+        <span>На весь день</span>
+    </label>
+    @if (!ScheduleAllDay)
+    {
+        <div class="calendar-time-row">
+            <input class="todo-inline-input" type="time" value="@ScheduleStartTimeText" @onchange="OnStartTimeChanged" />
+            <input class="todo-inline-input" type="time" value="@ScheduleEndTimeText" @onchange="OnEndTimeChanged" />
+        </div>
+    }
+    <div class="calendar-form-actions">
+        <button type="button" class="todo-save-btn" @onclick="OnSave">Сохранить</button>
+        <button type="button" class="todo-add-btn" @onclick="OnCancel">Отмена</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string ScheduleDateText { get; set; } = string.Empty;
+    [Parameter] public bool ScheduleAllDay { get; set; }
+    [Parameter] public string ScheduleStartTimeText { get; set; } = "09:00";
+    [Parameter] public string ScheduleEndTimeText { get; set; } = "10:00";
+    [Parameter] public EventCallback<ChangeEventArgs> OnDateChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnAllDayChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnStartTimeChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnEndTimeChanged { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

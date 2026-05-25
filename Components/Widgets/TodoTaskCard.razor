@@ -1,0 +1,117 @@
+@using Microsoft.AspNetCore.Components
+<article class="@(IsKanban ? $"kanban-task-card todo-card-row {(Task.Done ? "is-done" : null)} {(IsOverdue ? "is-overdue" : null)} {(IsActiveFocusTask ? "is-focus-target" : null)} {(IsBeingDragged ? "is-being-dragged" : null)}" : $"todo-card-row {(Task.Done ? "is-done" : null)} {(IsOverdue ? "is-overdue" : null)} {(IsActiveFocusTask ? "is-focus-target" : null)}")"
+         draggable="@(IsKanban ? "true" : null)"
+         data-task-id="@(IsKanban ? Task.Id : null)">
+    <div class="todo-line-item @(IsKanban ? "kanban-card-top" : null)">
+        <label class="todo-item screenshot-item">
+            <input type="checkbox" checked="@Task.Done" @onchange="HandleToggleTask" />
+            <span class="@(Task.Done ? "done" : null)">@Task.Text</span>
+        </label>
+        <div class="todo-item-tools">
+            <button type="button" class="todo-icon-btn" title="Изменить" @onclick="HandleBeginEdit">✎</button>
+            <button type="button" class="todo-icon-btn" title="Дополнительно" @onclick="HandleToggleMenu">⋯</button>
+            <button type="button" class="todo-remove-btn" title="Удалить" @onclick="HandleRemoveTask">✕</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Task.Description) && (IsKanban ? !IsCompact : (IsDetailed || !IsCompact)))
+    {
+        <div class="todo-description">@Task.Description</div>
+    }
+
+    @if (ShowTags)
+    {
+        <div class="todo-tags-row @(IsKanban ? null : "simplified-meta-row")">
+            <span class="todo-priority-badge @PriorityCss">@Task.Priority</span>
+            @if (Task.DueDate is not null)
+            {
+                <span class="todo-date-chip @(IsOverdue ? "danger" : IsToday ? "today" : null)">@DueLabel</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Task.LinkedEventId))
+            {
+                <span class="todo-link-chip">В календаре</span>
+            }
+            @if (IsActiveFocusTask)
+            {
+                <span class="todo-link-chip focus">Главный фокус</span>
+            }
+        </div>
+    }
+
+    @if (Task.Subtasks.Count > 0)
+    {
+        <div class="todo-subtasks">
+            @foreach (var subtask in VisibleSubtasks)
+            {
+                <label class="todo-subtask-row" @key="subtask.Id">
+                    <input type="checkbox" checked="@subtask.Done" @onchange="@(e => HandleToggleSubtask(subtask, e.Value))" />
+                    <span class="@(subtask.Done ? "done" : null)">@subtask.Text</span>
+                </label>
+            }
+            <div class="todo-subtask-progress">@SubtaskSummary</div>
+        </div>
+    }
+
+    @if (IsEditing)
+    {
+        @EditContent
+    }
+    else
+    {
+        @if (IsMenuOpen)
+        {
+            <TodoTaskMenu IsKanban="@IsKanban"
+                          IsFocusTask="@IsActiveFocusTask"
+                          HasCalendarLink="@(!string.IsNullOrWhiteSpace(Task.LinkedEventId))"
+                          ShowSetDoing="@CanSetDoing"
+                          OnToggleFocus="HandleToggleFocusTask"
+                          OnToggleCalendar="HandleToggleCalendarLink"
+                          OnSetDoing="HandleSetDoing" />
+        }
+    }
+
+    @if (IsScheduleOpen)
+    {
+        @ScheduleContent
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public TodoTaskItem Task { get; set; } = default!;
+    [Parameter] public bool IsKanban { get; set; }
+    [Parameter] public bool IsCompact { get; set; }
+    [Parameter] public bool IsDetailed { get; set; }
+    [Parameter] public bool ShowTags { get; set; }
+    [Parameter] public bool IsOverdue { get; set; }
+    [Parameter] public bool IsToday { get; set; }
+    [Parameter] public bool IsActiveFocusTask { get; set; }
+    [Parameter] public bool IsBeingDragged { get; set; }
+    [Parameter] public bool IsEditing { get; set; }
+    [Parameter] public bool IsMenuOpen { get; set; }
+    [Parameter] public bool IsScheduleOpen { get; set; }
+    [Parameter] public string PriorityCss { get; set; } = string.Empty;
+    [Parameter] public string DueLabel { get; set; } = string.Empty;
+    [Parameter] public IEnumerable<TodoSubtaskItem> VisibleSubtasks { get; set; } = Array.Empty<TodoSubtaskItem>();
+    [Parameter] public string SubtaskSummary { get; set; } = string.Empty;
+    [Parameter] public Action<object?>? OnToggleTask { get; set; }
+    [Parameter] public Func<TodoSubtaskItem, object?, global::System.Threading.Tasks.Task>? OnToggleSubtask { get; set; }
+    [Parameter] public Action? OnBeginEdit { get; set; }
+    [Parameter] public Action? OnToggleMenu { get; set; }
+    [Parameter] public Func<global::System.Threading.Tasks.Task>? OnRemoveTask { get; set; }
+    [Parameter] public Action? OnToggleFocusTask { get; set; }
+    [Parameter] public Action? OnToggleCalendarLink { get; set; }
+    [Parameter] public Action? OnSetDoing { get; set; }
+    [Parameter] public bool CanSetDoing { get; set; }
+    [Parameter] public RenderFragment? EditContent { get; set; }
+    [Parameter] public RenderFragment? ScheduleContent { get; set; }
+
+    private void HandleToggleTask(ChangeEventArgs e) => OnToggleTask?.Invoke(e.Value);
+    private global::System.Threading.Tasks.Task HandleToggleSubtask(TodoSubtaskItem subtask, object? value)
+        => OnToggleSubtask?.Invoke(subtask, value) ?? global::System.Threading.Tasks.Task.CompletedTask;
+    private void HandleBeginEdit() => OnBeginEdit?.Invoke();
+    private void HandleToggleMenu() => OnToggleMenu?.Invoke();
+    private global::System.Threading.Tasks.Task HandleRemoveTask() => OnRemoveTask?.Invoke() ?? global::System.Threading.Tasks.Task.CompletedTask;
+    private void HandleToggleFocusTask() => OnToggleFocusTask?.Invoke();
+    private void HandleToggleCalendarLink() => OnToggleCalendarLink?.Invoke();
+    private void HandleSetDoing() => OnSetDoing?.Invoke();
+}

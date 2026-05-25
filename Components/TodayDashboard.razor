@@ -1,0 +1,361 @@
+@inject PlannerStateService PlannerState
+@inject UiFeedbackService UiFeedback
+@implements IDisposable
+
+<div class="today-page-shell">
+    <div class="today-page-hero ds-panel">
+        <div>
+            <div class="today-page-kicker ds-kicker">Режим дня</div>
+            <h2>Сегодня в пространстве «@WorkspaceName»</h2>
+            <p>@HeroText</p>
+        </div>
+
+        <div class="today-page-hero-actions">
+            <div class="today-page-pill ds-pill">@TodayLabel</div>
+            <div class="today-page-pill strong">@StatusBadge</div>
+        </div>
+    </div>
+
+    <div class="today-page-metrics">
+        <div class="today-page-metric accent">
+            <span>Открытые задачи</span>
+            <strong>@OpenTasks.Count</strong>
+            <small>@(TodayTasks.Count == 0 ? "Без дедлайнов на сегодня" : $"На сегодня: {TodayTasks.Count}")</small>
+        </div>
+        <div class="today-page-metric">
+            <span>События сегодня</span>
+            <strong>@TodayEvents.Count</strong>
+            <small>@TodayScheduleText</small>
+        </div>
+        <div class="today-page-metric">
+            <span>Привычки</span>
+            <strong>@CompletedHabitsToday/@Habits.Count</strong>
+            <small>@HabitSummaryText</small>
+        </div>
+        <div class="today-page-metric">
+            <span>Фокус</span>
+            <strong>@FocusMinutesToday мин</strong>
+            <small>@FocusSummaryText</small>
+        </div>
+    </div>
+
+    <div class="today-page-layout">
+        <section class="today-page-card today-page-main-card">
+            <div class="today-page-card-header">
+                <div>
+                    <div class="today-page-card-kicker ds-kicker">Главное на сегодня</div>
+                    <h3>Задачи</h3>
+                </div>
+                <span class="today-page-count">@TodayTasks.Count/@OpenTasks.Count</span>
+            </div>
+
+            @if (TodayTasks.Count == 0)
+            {
+                <div class="today-page-empty ds-muted">На сегодня пока нет задач с датой. Можно выбрать главный фокус из открытых задач.</div>
+            }
+            else
+            {
+                <div class="today-list">
+                    @foreach (var task in TodayTasks.Take(6))
+                    {
+                        <div class="today-row" @key="task.Id">
+                            <label class="today-check-row">
+                                <input type="checkbox" checked="@task.Done" @onchange="@(e => ToggleTask(task, e.Value))" />
+                                <div>
+                                    <strong class="@(task.Done ? "done" : null)">@task.Text</strong>
+                                    <div class="today-row-meta">
+                                        <span class="today-priority @GetPriorityCss(task.Priority)">@task.Priority</span>
+                                        <span>@GetTaskDueText(task)</span>
+                                    </div>
+                                </div>
+                            </label>
+                            <div class="today-row-actions">
+                                <button type="button" class="today-inline-btn" @onclick="() => ToggleFocus(task)">@(IsFocusTask(task) ? "В фокусе" : "Фокус")</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (OtherSuggestedTasks.Count > 0)
+            {
+                <div class="today-page-subsection">
+                    <div class="today-page-subtitle">Можно взять в работу</div>
+                    <div class="today-chip-list">
+                        @foreach (var task in OtherSuggestedTasks.Take(5))
+                        {
+                            <button type="button" class="today-chip-btn" @onclick="() => ToggleFocus(task)">@task.Text</button>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="today-page-card">
+            <div class="today-page-card-header">
+                <div>
+                    <div class="today-page-card-kicker ds-kicker">Тайминг дня</div>
+                    <h3>События</h3>
+                </div>
+            </div>
+
+            @if (TodayEvents.Count == 0)
+            {
+                <div class="today-page-empty ds-muted">На сегодня событий нет. День выглядит свободным.</div>
+            }
+            else
+            {
+                <div class="today-list compact">
+                    @foreach (var item in TodayEvents.Take(6))
+                    {
+                        <div class="today-event-row" @key="item.Id">
+                            <div class="today-event-time">@FormatEventTime(item)</div>
+                            <div>
+                                <strong>@item.Title</strong>
+                                @if (!string.IsNullOrWhiteSpace(item.Description))
+                                {
+                                    <div class="today-event-note">@item.Description</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="today-page-subsection">
+                <div class="today-page-subtitle">Следующее окно</div>
+                <p class="today-page-note ds-muted">@NextGapText</p>
+            </div>
+        </section>
+
+        <section class="today-page-card">
+            <div class="today-page-card-header">
+                <div>
+                    <div class="today-page-card-kicker ds-kicker">Ритм</div>
+                    <h3>Привычки</h3>
+                </div>
+            </div>
+
+            @if (Habits.Count == 0)
+            {
+                <div class="today-page-empty ds-muted">Пока нет привычек. Добавь хотя бы одну на холсте — здесь она появится автоматически.</div>
+            }
+            else
+            {
+                <div class="today-list compact">
+                    @foreach (var habit in Habits)
+                    {
+                        <label class="today-habit-row" @key="habit.Id">
+                            <input type="checkbox" checked="@IsHabitDoneToday(habit)" @onchange="@(e => ToggleHabit(habit, e.Value))" />
+                            <div>
+                                <strong>@habit.Name</strong>
+                                <div class="today-event-note">Цель: @habit.TargetPerWeek раз(а) в неделю · выполнено: @HabitTrackingHelper.CountCompletedForWeek(habit)</div>
+                            </div>
+                        </label>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="today-page-card focus-card">
+            <div class="today-page-card-header">
+                <div>
+                    <div class="today-page-card-kicker ds-kicker">Фокус</div>
+                    <h3>Сессия</h3>
+                </div>
+                <span class="today-focus-time">@TimerText</span>
+            </div>
+
+            <div class="today-focus-body">
+                @if (ActiveFocusTask is not null)
+                {
+                    <div class="today-focus-task">
+                        <span>Текущая задача</span>
+                        <strong>@ActiveFocusTask.Text</strong>
+                    </div>
+                }
+                else
+                {
+                    <div class="today-page-empty small">Главный фокус не выбран. Выбери задачу выше, чтобы связать её с таймером.</div>
+                }
+
+                <div class="today-focus-actions">
+                    <button type="button" class="btn btn-dark" @onclick="ToggleTimer">@(Timer.IsRunning ? "Пауза" : "Старт")</button>
+                    <button type="button" class="btn btn-light" @onclick="() => SetMinutes(15)">15 мин</button>
+                    <button type="button" class="btn btn-light" @onclick="() => SetMinutes(25)">25 мин</button>
+                    <button type="button" class="btn btn-light" @onclick="() => SetMinutes(50)">50 мин</button>
+                    <button type="button" class="btn btn-light" @onclick="ResetTimer">Сброс</button>
+                </div>
+
+                @if (RecentSessions.Any())
+                {
+                    <div class="today-page-subsection compact-top">
+                        <div class="today-page-subtitle">Последние сессии</div>
+                        <div class="today-session-list">
+                            @foreach (var session in RecentSessions)
+                            {
+                                <div class="today-session-row" @key="session.Id">
+                                    <strong>@session.DurationMinutes мин</strong>
+                                    <span>@GetSessionTimestamp(session).ToString("dd.MM HH:mm")</span>
+                                    @if (!string.IsNullOrWhiteSpace(session.TaskTitle))
+                                    {
+                                        <small>@session.TaskTitle</small>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string WorkspaceName { get; set; } = string.Empty;
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private WorkspaceTodaySummary Summary => WorkspaceTodaySummaryBuilder.Build(Data);
+    private FocusTimerState Timer => PlannerState.GetTimerState(WorkspaceId);
+    private List<TodoTaskItem> OpenTasks => Data.Todos.Where(x => !x.Done).OrderBy(x => x.DueDate ?? DateTime.MaxValue).ThenByDescending(x => x.Priority == "Высокий").ToList();
+    private List<TodoTaskItem> TodayTasks => OpenTasks.Where(IsTodayTask).ToList();
+    private List<TodoTaskItem> OtherSuggestedTasks => OpenTasks.Where(x => !IsTodayTask(x)).OrderByDescending(x => x.Priority == "Высокий").ThenBy(x => x.CreatedAt).ToList();
+    private List<CalendarEventItem> TodayEvents => Data.Events.Where(x => x.Start.Date == DateTime.Today || (x.IsAllDay && x.Start.Date <= DateTime.Today && x.End.Date > DateTime.Today)).OrderBy(x => x.IsAllDay ? DateTime.Today : x.Start).ToList();
+    private List<HabitItem> Habits => Data.Habits;
+    private TodoTaskItem? ActiveFocusTask => Summary.ActiveFocusTask;
+    private int CompletedHabitsToday => Summary.CompletedHabitsToday;
+    private int FocusMinutesToday => Summary.FocusMinutesToday;
+    private static readonly System.Globalization.CultureInfo RussianCulture = new("ru-RU");
+    private string TodayLabel => DateTime.Today.ToString("dddd, d MMMM", RussianCulture);
+    private string StatusBadge => Summary.OpenTasksCount switch
+    {
+        0 => "День свободен",
+        <= 2 => "Лёгкий ритм",
+        <= 5 => "Рабочий темп",
+        _ => "Нужен фокус"
+    };
+
+    private string HeroText => Summary.ActiveFocusTask is not null
+        ? $"Главный фокус уже выбран — {Summary.ActiveFocusTask.Text}. Можно сразу переходить к сессии или посмотреть ближайшие события."
+        : (Summary.TodayTasksCount > 0
+            ? "Сначала закрой самое важное на сегодня, а потом уже возвращайся к холсту и настройке пространства."
+            : "Используй этот режим как спокойную стартовую точку дня: отметь привычки, выбери фокус и посмотри события.");
+
+    private string TodayScheduleText => TodayEvents.Count == 0
+        ? "Без встреч"
+        : TodayEvents.First().IsAllDay
+            ? "Есть событие на весь день"
+            : $"Ближайшее в {TodayEvents.First().Start:HH:mm}";
+
+    private string HabitSummaryText => Habits.Count == 0
+        ? "Привычек пока нет"
+        : CompletedHabitsToday == Habits.Count ? "Всё отмечено" : "Можно добрать прогресс";
+
+    private string FocusSummaryText => Timer.IsRunning
+        ? "Сессия идёт прямо сейчас"
+        : FocusMinutesToday == 0 ? "Можно начать с 15 минут" : "Ритм уже есть";
+
+    private string TimerText => $"{Timer.RemainingSeconds / 60:00}:{Timer.RemainingSeconds % 60:00}";
+
+    private IEnumerable<FocusSessionItem> RecentSessions => Data.FocusSessions.OrderByDescending(FocusSessionTimeline.GetRecordedAt).Take(4);
+
+    private string NextGapText
+    {
+        get
+        {
+            if (TodayEvents.Count < 2)
+                return TodayEvents.Count == 0 ? "Свободный день без жёстких привязок." : "После ближайшего события останется свободное окно для задач и фокуса.";
+
+            var ordered = TodayEvents.Where(x => !x.IsAllDay).OrderBy(x => x.Start).ToList();
+            if (ordered.Count < 2)
+                return "Большая часть дня остаётся свободной для работы на холсте.";
+
+            var largestGap = ordered.Zip(ordered.Skip(1), (a, b) => b.Start - a.End).OrderByDescending(x => x).FirstOrDefault();
+            return largestGap <= TimeSpan.Zero
+                ? "День довольно плотный — закладывай буфер между событиями."
+                : $"Самое свободное окно сегодня: около {Math.Round(largestGap.TotalMinutes)} мин.";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+    }
+
+    private bool IsTodayTask(TodoTaskItem task) => task.DueDate?.Date == DateTime.Today;
+    private bool IsHabitDoneToday(HabitItem habit) => HabitTrackingHelper.IsCompletedOnDate(habit, DateTime.Today);
+    private bool IsFocusTask(TodoTaskItem task) => Data.ActiveFocusTaskId == task.Id;
+
+    private void ToggleTask(TodoTaskItem task, object? value)
+    {
+        task.Done = value as bool? == true;
+        task.Status = task.Done ? "done" : "todo";
+        if (task.Done && Data.ActiveFocusTaskId == task.Id)
+            Data.ActiveFocusTaskId = null;
+
+        if (task.Done && Data.TimerLinkedTaskId == task.Id)
+            Data.TimerLinkedTaskId = null;
+
+        PlannerState.NotifyChanged();
+        UiFeedback.ShowInfo(task.Done ? "Задача отмечена как выполненная." : "Задача снова открыта.");
+    }
+
+    private void ToggleHabit(HabitItem habit, object? value)
+    {
+        var isChecked = value as bool? == true;
+        HabitTrackingHelper.SetCompletedOnDate(habit, DateTime.Today, isChecked);
+        PlannerState.NotifyChanged();
+    }
+
+    private void ToggleFocus(TodoTaskItem task)
+    {
+        var wasActive = IsFocusTask(task);
+        PlannerState.SetActiveFocusTask(WorkspaceId, wasActive ? null : task.Id);
+        UiFeedback.ShowInfo(wasActive ? "Главный фокус снят." : "Главный фокус обновлён.");
+    }
+
+    private void ToggleTimer()
+    {
+        PlannerState.ToggleTimer(WorkspaceId);
+    }
+
+    private void SetMinutes(int minutes)
+    {
+        PlannerState.SetTimerMinutes(WorkspaceId, minutes);
+    }
+
+    private void ResetTimer()
+    {
+        PlannerState.ResetTimer(WorkspaceId);
+    }
+
+    private static DateTime GetSessionTimestamp(FocusSessionItem session) => FocusSessionTimeline.GetRecordedAt(session);
+
+    private string FormatEventTime(CalendarEventItem item)
+        => item.IsAllDay ? "Весь день" : $"{item.Start:HH:mm}–{item.End:HH:mm}";
+
+    private string GetTaskDueText(TodoTaskItem task)
+    {
+        if (task.DueDate is null)
+            return "Без даты";
+        if (task.DueDate.Value.Date == DateTime.Today)
+            return "Сегодня";
+        return task.DueDate.Value.ToString("dd.MM");
+    }
+
+    private string GetPriorityCss(string priority)
+        => priority switch
+        {
+            "Высокий" => "danger",
+            "Низкий" => "soft",
+            _ => "normal"
+        };
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

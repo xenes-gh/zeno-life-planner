@@ -1,0 +1,88 @@
+@inject PlannerStateService PlannerState
+@implements IDisposable
+
+<div class="upcoming-events-widget @ModeClass">
+    <div class="upcoming-events-kicker">Календарь</div>
+    <h3>@TitleText</h3>
+
+    @if (EventsToShow.Count == 0)
+    {
+        <div class="upcoming-events-empty">
+            <strong>Событий пока нет</strong>
+            <span>Добавь встречу или дедлайн в календарь.</span>
+        </div>
+    }
+    else
+    {
+        <div class="upcoming-events-list">
+            @foreach (var item in EventsToShow)
+            {
+                <div class="upcoming-event-card">
+                    <div class="upcoming-event-date">
+                        <strong>@item.Start.ToString("dd")</strong>
+                        <span>@MonthShort(item.Start)</span>
+                    </div>
+                    <div class="upcoming-event-info">
+                        <strong>@item.Title</strong>
+                        <span>@FormatEventTime(item)</span>
+                        @if (!IsCompact && !string.IsNullOrWhiteSpace(item.Description))
+                        {
+                            <small>@item.Description</small>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private bool IsCompact => !IsExpanded && string.Equals(DisplayMode, "compact", StringComparison.OrdinalIgnoreCase);
+    private string ModeClass => IsExpanded ? "expanded" : (DisplayMode switch { "compact" => "compact", "detailed" => "detailed", _ => "normal" });
+    private int Limit => IsExpanded ? 8 : IsCompact ? 1 : DisplayMode == "detailed" ? 5 : 3;
+
+    private List<CalendarEventItem> TodayEvents => Data.Events
+        .Where(x => IsOnDate(x, DateTime.Today))
+        .OrderBy(x => x.IsAllDay ? DateTime.Today : x.Start)
+        .ToList();
+
+    private List<CalendarEventItem> FutureEvents => Data.Events
+        .Where(x => x.End >= DateTime.Now && !IsOnDate(x, DateTime.Today))
+        .OrderBy(x => x.Start)
+        .ToList();
+
+    private List<CalendarEventItem> EventsToShow => (TodayEvents.Count > 0 ? TodayEvents : FutureEvents).Take(Limit).ToList();
+    private string TitleText => TodayEvents.Count > 0 ? "Сегодня" : "Ближайшее событие";
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private static bool IsOnDate(CalendarEventItem item, DateTime date)
+        => item.Start.Date == date.Date || (item.IsAllDay && item.Start.Date <= date.Date && item.End.Date > date.Date);
+
+    private static string FormatEventTime(CalendarEventItem item)
+    {
+        if (item.IsAllDay)
+            return item.Start.Date == DateTime.Today ? "Сегодня · весь день" : $"{item.Start:dd.MM} · весь день";
+
+        var day = item.Start.Date == DateTime.Today ? "Сегодня" : item.Start.ToString("dd.MM");
+        return $"{day} · {item.Start:HH:mm}–{item.End:HH:mm}";
+    }
+
+    private static string MonthShort(DateTime date)
+        => date.ToString("MMM").TrimEnd('.');
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

@@ -1,0 +1,57 @@
+@using Microsoft.AspNetCore.Components.Web
+
+<div class="todo-controls-panel">
+    <div class="todo-control-bar">
+        <input class="todo-search-input"
+               value="@SearchText"
+               @oninput="OnSearchChanged"
+               placeholder="Поиск по задачам, описанию, тегам и подзадачам" />
+
+        <select class="todo-filter-select" value="@ActiveFilter" @onchange="HandleActiveFilterChanged">
+            <option value="all">Все задачи</option>
+            <option value="open">Открытые</option>
+            <option value="today">На сегодня</option>
+            <option value="overdue">Просроченные</option>
+            <option value="scheduled">В календаре</option>
+            <option value="focus">Главный фокус</option>
+            <option value="done">Готовые</option>
+        </select>
+
+        <select class="todo-filter-select" value="@SortMode" @onchange="HandleSortModeChanged">
+                        <option value="priority">Сначала важные</option>
+            <option value="due">По сроку</option>
+            <option value="created">Сначала новые</option>
+            <option value="title">По названию</option>
+        </select>
+    </div>
+
+    @if (AllTags.Count != 0)
+    {
+        <div class="todo-tag-filter-row">
+            <button type="button" class="todo-tag-filter-chip @(string.IsNullOrWhiteSpace(ActiveTag) ? "active" : null)" @onclick="OnClearTagFilter">Все теги</button>
+            @foreach (var tag in AllTags)
+            {
+                <button type="button" class="todo-tag-filter-chip @(ActiveTag == tag ? "active" : null)" @onclick='() => OnSetActiveTag.InvokeAsync(tag)'>#@tag</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string SearchText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<ChangeEventArgs> OnSearchChanged { get; set; }
+    [Parameter] public string ActiveFilter { get; set; } = "all";
+    [Parameter] public EventCallback<string> ActiveFilterChanged { get; set; }
+    [Parameter] public string SortMode { get; set; } = "priority";
+    [Parameter] public EventCallback<string> SortModeChanged { get; set; }
+    [Parameter] public IReadOnlyList<string> AllTags { get; set; } = Array.Empty<string>();
+    [Parameter] public string? ActiveTag { get; set; }
+    [Parameter] public EventCallback OnClearTagFilter { get; set; }
+    [Parameter] public EventCallback<string> OnSetActiveTag { get; set; }
+
+    private Task HandleActiveFilterChanged(ChangeEventArgs e)
+        => ActiveFilterChanged.InvokeAsync(e.Value?.ToString() ?? "all");
+
+    private Task HandleSortModeChanged(ChangeEventArgs e)
+        => SortModeChanged.InvokeAsync(e.Value?.ToString() ?? "priority");
+}

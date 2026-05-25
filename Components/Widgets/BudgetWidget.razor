@@ -1,0 +1,51 @@
+@inject PlannerStateService PlannerState
+
+<div class="zen-widget-shell budget-widget @ModeCssClass">
+    <div class="zen-widget-hero">
+        <div>
+            <div class="zen-widget-kicker">Финансы</div>
+            <div class="zen-widget-title">Остаток месяца</div>
+            <div class="zen-widget-value">@BalanceText</div>
+        </div>
+        <button type="button" class="btn btn-light zen-inline-btn" @onclick="AddQuickExpense">+ расход</button>
+    </div>
+
+    <MiniSparkline Values="DailyExpenses.Select(x => (double)x)" AriaLabel="Динамика расходов" />
+
+    <div class="zen-metric-grid">
+        <div><span>Расходы</span><strong>@ExpenseTotal.ToString("0.##") ₽</strong></div>
+        <div><span>Доходы</span><strong>@IncomeTotal.ToString("0.##") ₽</strong></div>
+        <div><span>Категорий</span><strong>@CategoryCount</strong></div>
+    </div>
+
+    @if (IsDetailed)
+    {
+        <div class="zen-list-block">
+            @foreach (var item in Entries.Take(6))
+            {
+                <div class="zen-list-row" @key="item.Id"><strong>@item.Title</strong><span>@(item.IsIncome ? "+" : "-")@item.Amount.ToString("0.##") ₽</span></div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private List<BudgetEntryItem> Entries => Data.BudgetEntries.OrderByDescending(x => x.Date).ToList();
+    private decimal IncomeTotal => Entries.Where(x => x.IsIncome).Sum(x => x.Amount);
+    private decimal ExpenseTotal => Entries.Where(x => !x.IsIncome).Sum(x => x.Amount);
+    private decimal Balance => IncomeTotal - ExpenseTotal;
+    private string BalanceText => $"{Balance.ToString("0.##")} ₽";
+    private IEnumerable<int> DailyExpenses => WidgetAnalyticsService.BuildBudgetTotals(Data, DateTime.Today);
+    private int CategoryCount => Entries.Where(x => !x.IsIncome).Select(x => x.Category).Distinct().Count();
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : DisplayMode == "compact" ? "is-compact" : "is-normal";
+    private void AddQuickExpense()
+    {
+        Data.BudgetEntries.Insert(0, new BudgetEntryItem { Title = "Новая трата", Category = "Прочее", Amount = 6.5m, Date = DateTime.Today });
+        PlannerState.NotifyChanged();
+    }
+}

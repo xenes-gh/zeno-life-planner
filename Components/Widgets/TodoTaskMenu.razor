@@ -1,0 +1,41 @@
+@using Microsoft.AspNetCore.Components
+<div class="todo-inline-menu">
+    <button type="button" class="todo-inline-menu-item" @onclick="OnToggleFocus">
+        <span class="todo-inline-menu-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="7"></circle>
+                <circle cx="12" cy="12" r="2.5"></circle>
+            </svg>
+        </span>
+        <span>@(IsFocusTask ? "Убрать из фокуса" : "Сделать фокусом")</span>
+    </button>
+    <button type="button" class="todo-inline-menu-item" @onclick="OnToggleCalendar">
+        <span class="todo-inline-menu-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="5" width="16" height="15" rx="3"></rect>
+                <path d="M8 3.5v3"></path>
+                <path d="M16 3.5v3"></path>
+                <path d="M4 9.5h16"></path>
+            </svg>
+        </span>
+        <span>@CalendarLabel</span>
+    </button>
+    @if (ShowSetDoing)
+    {
+        <button type="button" class="todo-inline-menu-item" @onclick="OnSetDoing">В работу</button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool IsFocusTask { get; set; }
+    [Parameter] public bool HasCalendarLink { get; set; }
+    [Parameter] public bool ShowSetDoing { get; set; }
+    [Parameter] public bool IsKanban { get; set; }
+    [Parameter] public EventCallback OnToggleFocus { get; set; }
+    [Parameter] public EventCallback OnToggleCalendar { get; set; }
+    [Parameter] public EventCallback OnSetDoing { get; set; }
+
+    private string CalendarLabel => HasCalendarLink
+        ? (IsKanban ? "Убрать дату" : "Убрать из календаря")
+        : (IsKanban ? "В календарь" : "Отправить в календарь");
+}

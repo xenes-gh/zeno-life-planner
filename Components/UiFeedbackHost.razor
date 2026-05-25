@@ -1,0 +1,72 @@
+@inject UiFeedbackService UiFeedback
+@implements IDisposable
+
+@if (UiFeedback.Toasts.Count > 0)
+{
+    <div class="toast-stack" aria-live="polite" aria-atomic="true">
+        @foreach (var toast in UiFeedback.Toasts)
+        {
+            <div class="toast-card @GetToastCss(toast.Kind)" @key="toast.Id">
+                <div class="toast-card-body">
+                    <span class="toast-icon">@GetToastIcon(toast.Kind)</span>
+                    <span class="toast-message">@toast.Message</span>
+                </div>
+                <button type="button" class="toast-dismiss" @onclick="() => UiFeedback.DismissToast(toast.Id)">✕</button>
+            </div>
+        }
+    </div>
+}
+
+@if (UiFeedback.CurrentConfirmation is not null)
+{
+    var confirmation = UiFeedback.CurrentConfirmation!;
+    <div class="widget-overlay ui-confirm-overlay">
+        <div class="widget-modal ui-confirm-modal" @onclick:stopPropagation="true">
+            <div class="widget-modal-header">
+                <div>
+                    <div class="widget-modal-kicker">Подтверждение действия</div>
+                    <h3>@confirmation.Title</h3>
+                </div>
+            </div>
+
+            <div class="ui-confirm-copy">
+                <p>@confirmation.Message</p>
+            </div>
+
+            <div class="widget-modal-footer ui-confirm-actions">
+                <button type="button" class="btn btn-light" @onclick='() => UiFeedback.ResolveConfirmation(false)'>@confirmation.CancelText</button>
+                <button type="button" class="btn @(confirmation.IsDanger ? "btn-danger" : "btn-dark")" @onclick='() => UiFeedback.ResolveConfirmation(true)'>@confirmation.ConfirmText</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        UiFeedback.Changed += HandleChanged;
+    }
+
+    private void HandleChanged() => InvokeAsync(StateHasChanged);
+
+    private static string GetToastCss(ToastKind kind) => kind switch
+    {
+        ToastKind.Success => "is-success",
+        ToastKind.Warning => "is-warning",
+        ToastKind.Error => "is-error",
+        _ => "is-info"
+    };
+
+    private static string GetToastIcon(ToastKind kind) => kind switch
+    {
+        ToastKind.Success => "✓",
+        ToastKind.Warning => "!",
+        ToastKind.Error => "×",
+        _ => "i"
+    };
+
+    public void Dispose()
+    {
+        UiFeedback.Changed -= HandleChanged;
+    }
+}

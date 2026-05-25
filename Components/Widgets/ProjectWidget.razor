@@ -1,0 +1,43 @@
+@inject PlannerStateService PlannerState
+
+<div class="zen-widget-shell projects-widget @ModeCssClass">
+    <div class="zen-widget-hero compact">
+        <div>
+            <div class="zen-widget-kicker">Продуктивность</div>
+            <div class="zen-widget-title">Проекты в работе</div>
+            <div class="zen-widget-value">@Projects.Count</div>
+        </div>
+        <div class="zen-badge">@BlockedCount блок.</div>
+    </div>
+
+    <div class="zen-progress-stack">
+        @foreach (var item in Projects.Take(IsDetailed ? 6 : 3))
+        {
+            <div class="zen-progress-row" @key="item.Id">
+                <div class="zen-progress-head"><strong>@item.Name</strong><span>@item.Progress%</span></div>
+                <div class="zen-progress-track"><div class="zen-progress-fill" style="width:@item.Progress%"></div></div>
+            </div>
+        }
+    </div>
+
+    @if (IsDetailed)
+    {
+        <div class="zen-list-block">
+            @foreach (var item in Projects)
+            {
+                <div class="zen-list-row" @key="item.Id"><strong>@item.Focus</strong><span>@item.Status</span></div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private List<ProjectItem> Projects => Data.Projects.OrderByDescending(x => x.Progress).ToList();
+    private int BlockedCount => Projects.Count(x => x.IsBlocked);
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : DisplayMode == "compact" ? "is-compact" : "is-normal";
+}

@@ -1,0 +1,104 @@
+@inject PlannerStateService PlannerState
+@implements IDisposable
+
+<div class="overview-widget-card @ModeClass">
+    <div class="overview-widget-main">
+        <div class="overview-widget-kicker">Сводка дня</div>
+        <div class="overview-widget-status">@StatusLabel</div>
+        <p class="overview-widget-note">@Recommendation</p>
+        <MiniSparkline Values="FocusTrend.Select(x => (double)x)" AriaLabel="Фокус за неделю" />
+    </div>
+
+    <div class="overview-widget-grid">
+        <div class="overview-widget-chip">
+            <span>Задачи</span>
+            <strong>@OpenTasks</strong>
+            <small>@(OpenTasks == 0 ? "Спокойный список" : "Открытые")</small>
+        </div>
+        <div class="overview-widget-chip">
+            <span>Ближайшее</span>
+            <strong>@NextEventTitle</strong>
+            <small>@NextEventTimeText</small>
+        </div>
+        <div class="overview-widget-chip">
+            <span>Привычки</span>
+            <strong>@CompletedHabitsToday/@HabitsCount</strong>
+            <small>@HabitHint</small>
+        </div>
+        <div class="overview-widget-chip">
+            <span>Фокус</span>
+            <strong>@FocusMinutesToday мин</strong>
+            <small>@FocusHint</small>
+        </div>
+        <div class="overview-widget-chip">
+            <span>Бюджет</span>
+            <strong>@BudgetBalanceText</strong>
+            <small>@ProjectHint</small>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private WorkspaceTodaySummary Summary => WorkspaceTodaySummaryBuilder.Build(Data);
+    private int OpenTasks => Summary.OpenTasksCount;
+    private int HabitsCount => Summary.HabitsCount;
+    private int CompletedHabitsToday => Summary.CompletedHabitsToday;
+    private int FocusMinutesToday => Summary.FocusMinutesToday;
+    private string ActiveFocusTaskTitle => Summary.ActiveFocusTask?.Text ?? string.Empty;
+    private CalendarEventItem? NextEvent => Summary.NextEvent;
+    private string ModeClass => IsExpanded ? "expanded" : (DisplayMode switch { "compact" => "compact", "detailed" => "detailed", _ => "normal" });
+    private IEnumerable<int> FocusTrend => WidgetAnalyticsService.BuildFocusMinutes(Data, DateTime.Today);
+    private decimal BudgetBalance => Data.BudgetEntries.Where(x => x.IsIncome).Sum(x => x.Amount) - Data.BudgetEntries.Where(x => !x.IsIncome).Sum(x => x.Amount);
+    private string BudgetBalanceText => $"{BudgetBalance:0.#} ₽";
+    private string ProjectHint => Data.Projects.Count == 0 ? "Проекты не заданы" : $"Активно: {Data.Projects.Count(x => x.Status != "Готово")}";
+
+    private string NextEventTitle => NextEvent?.Title ?? "Свободно";
+    private string NextEventTimeText => NextEvent is null ? "На сегодня встреч нет" : (NextEvent.IsAllDay ? "Весь день" : $"{NextEvent.Start:HH:mm} – {NextEvent.End:HH:mm}");
+    private string HabitHint => HabitsCount == 0 ? "Добавь первую привычку" : (CompletedHabitsToday == HabitsCount ? "Отличный темп" : "Не забудь отметить");
+    private string FocusHint => !string.IsNullOrWhiteSpace(ActiveFocusTaskTitle)
+        ? $"Фокус: {ActiveFocusTaskTitle}"
+        : (FocusMinutesToday == 0 ? "Самое время начать сессию" : (FocusMinutesToday >= 90 ? "Хороший темп" : "Можно добавить ещё один блок"));
+
+    private string StatusLabel => (OpenTasks, FocusMinutesToday) switch
+    {
+        (0, >= 45) => "День под контролем",
+        (_, >= 90) => "Сильный ритм",
+        (>= 5, _) => "Нужен приоритет",
+        _ => "Спокойный темп"
+    };
+
+    private string Recommendation
+    {
+        get
+        {
+            if (OpenTasks >= 5)
+                return "Слишком много открытых задач. Выбери 1–2 главные и запусти фокус-сессию.";
+            if (!string.IsNullOrWhiteSpace(ActiveFocusTaskTitle))
+                return $"Сейчас главный фокус — {ActiveFocusTaskTitle}.";
+            if (FocusMinutesToday == 0)
+                return "Начни с короткой сессии на 15 минут, чтобы мягко войти в рабочий ритм.";
+            if (HabitsCount > 0 && CompletedHabitsToday == 0)
+                return "Отметь хотя бы одну привычку сегодня — это быстро оживит статистику.";
+            if (NextEvent is not null)
+                return $"Ближайшее событие начнётся в {NextEvent.Start:HH:mm}.";
+            return "У тебя спокойный ритм и чистый холст. Можно закрыть небольшую задачу.";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

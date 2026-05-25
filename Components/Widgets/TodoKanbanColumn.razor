@@ -1,0 +1,34 @@
+@using Microsoft.AspNetCore.Components
+<section class="kanban-column @(IsDropTarget ? "is-drop-target" : null)"
+         data-column-id="@ColumnId">
+    <div class="kanban-column-header">
+        <div>
+            <div class="kanban-column-title">@Title</div>
+            <div class="kanban-column-subtitle">@Description</div>
+        </div>
+        <span class="kanban-column-count">@Tasks.Count</span>
+    </div>
+
+    <div class="kanban-column-body">
+        @if (Tasks.Count == 0)
+        {
+            <div class="kanban-empty-slot">Пусто</div>
+        }
+        else
+        {
+            @foreach (var task in Tasks)
+            {
+                @TaskTemplate(task)
+            }
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string ColumnId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    [Parameter] public bool IsDropTarget { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<TodoTaskItem> Tasks { get; set; } = Array.Empty<TodoTaskItem>();
+    [Parameter, EditorRequired] public RenderFragment<TodoTaskItem> TaskTemplate { get; set; } = default!;
+}

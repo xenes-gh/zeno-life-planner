@@ -1,0 +1,69 @@
+@using Microsoft.AspNetCore.Components
+<div class="enhanced-form-card todo-editor-inline">
+    <input class="todo-inline-input" value="@Text" placeholder="Название задачи" @oninput="HandleTextChanged" />
+
+    <textarea class="todo-note-input" rows="2" placeholder="Описание задачи" value="@Description" @oninput="HandleDescriptionChanged"></textarea>
+
+    <div class="todo-meta-row">
+        <label>
+            <span>Срок</span>
+            <input class="todo-inline-input" type="date" value="@DueDateText" @onchange="OnDueDateChanged" />
+        </label>
+        <label>
+            <span>Приоритет</span>
+            <select class="mode-select" value="@Priority" @onchange="HandlePriorityChanged">
+                <option>Высокий</option>
+                <option>Средний</option>
+                <option>Низкий</option>
+            </select>
+        </label>
+    </div>
+
+    <div class="todo-meta-row">
+        <label>
+            <span>Теги</span>
+            <input class="todo-inline-input" value="@TagsText" placeholder="Например: учёба, проект" @oninput="HandleTagsChanged" />
+        </label>
+        <label>
+            <span>Подзадачи</span>
+            <textarea class="todo-note-input compact" rows="3" placeholder="Каждая подзадача с новой строки" value="@SubtasksText" @oninput="HandleSubtasksChanged"></textarea>
+        </label>
+    </div>
+
+    <div class="calendar-form-actions">
+        <button type="button" class="todo-save-btn" @onclick="OnSave">Сохранить</button>
+        <button type="button" class="todo-add-btn" @onclick="OnCancel">Отмена</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+    [Parameter] public string Description { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> DescriptionChanged { get; set; }
+    [Parameter] public string Priority { get; set; } = "Средний";
+    [Parameter] public EventCallback<string> PriorityChanged { get; set; }
+    [Parameter] public string DueDateText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<ChangeEventArgs> OnDueDateChanged { get; set; }
+    [Parameter] public string TagsText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> TagsTextChanged { get; set; }
+    [Parameter] public string SubtasksText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SubtasksTextChanged { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task HandleTextChanged(ChangeEventArgs e)
+        => TextChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task HandleDescriptionChanged(ChangeEventArgs e)
+        => DescriptionChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task HandlePriorityChanged(ChangeEventArgs e)
+        => PriorityChanged.InvokeAsync(e.Value?.ToString() ?? "Средний");
+
+    private Task HandleTagsChanged(ChangeEventArgs e)
+        => TagsTextChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task HandleSubtasksChanged(ChangeEventArgs e)
+        => SubtasksTextChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+}

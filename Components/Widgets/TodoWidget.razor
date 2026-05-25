@@ -1,0 +1,219 @@
+<div class="todo-widget todo-modern-card widget-content-shell @ModeCssClass @(IsKanbanView ? "is-kanban-view" : "is-list-view")">
+    <div class="todo-surface-header todo-surface-header-extended">
+        <div>
+            <div class="todo-section-title">@HeaderTitle</div>
+            <div class="todo-counter"><strong>@DoneCount</strong> из @Tasks.Count выполнено · осталось @OpenCount</div>
+        </div>
+
+        <div class="todo-header-actions">
+            <button type="button" class="todo-add-btn" @onclick="ToggleComposer">Добавить</button>
+        </div>
+    </div>
+
+    @if (ShouldShowControlsPanel)
+    {
+        <TodoWidgetControls SearchText="@searchText"
+                            OnSearchChanged="OnSearchChanged"
+                            ActiveFilter="@activeFilter"
+                            ActiveFilterChanged="OnActiveFilterChanged"
+                            SortMode="@sortMode"
+                            SortModeChanged="OnSortModeChanged"
+                            AllTags="@AllTags"
+                            ActiveTag="@activeTag"
+                            OnClearTagFilter="ClearTagFilter"
+                            OnSetActiveTag="SetActiveTag" />
+    }
+
+    @if (showComposer)
+    {
+        <TodoWidgetComposer NewTask="@newTask"
+                            NewTaskChanged="OnNewTaskChanged"
+                            NewDescription="@newDescription"
+                            NewDescriptionChanged="OnNewDescriptionChanged"
+                            NewPriority="@newPriority"
+                            NewPriorityChanged="OnNewPriorityChanged"
+                            NewDueDateText="@newDueDateText"
+                            OnDueDateChanged="OnDueDateChanged"
+                            NewTagsText="@newTagsText"
+                            NewTagsTextChanged="OnNewTagsTextChanged"
+                            NewSubtasksText="@newSubtasksText"
+                            NewSubtasksTextChanged="OnNewSubtasksTextChanged"
+                            OnKeyDown="HandleKeyDown"
+                            OnSave="AddTask"
+                            OnCancel="ToggleComposer" />
+    }
+
+    <div class="todo-expanded-layout @(IsExpanded ? "is-open" : null)">
+        <div class="todo-expanded-main">
+            @if (Tasks.Count == 0)
+            {
+                <div class="widget-empty-block compact-empty">
+                    <div class="widget-empty-title">Пока нет задач</div>
+                    <p>@EmptyText</p>
+                </div>
+            }
+            else if (!FilteredTasks.Any())
+            {
+                <div class="widget-empty-block compact-empty">
+                    <div class="widget-empty-title">Ничего не найдено</div>
+                    <p>Смени фильтр, очисти поиск или выбери другой тег.</p>
+                </div>
+            }
+            else
+            {
+                @if (IsDetailed)
+                {
+                    <div class="widget-summary-strip">
+                        <div class="widget-summary-card">
+                            <span>Активные</span>
+                            <strong>@OpenCount</strong>
+                        </div>
+                        <div class="widget-summary-card">
+                            <span>Просрочено</span>
+                            <strong>@OverdueCount</strong>
+                        </div>
+                        <div class="widget-summary-card">
+                            <span>В календаре</span>
+                            <strong>@ScheduledCount</strong>
+                        </div>
+                    </div>
+                }
+
+                @if (IsKanbanView)
+                {
+                    <div class="kanban-board @(IsCompact ? "compact" : null) @(IsDetailed ? "detailed" : null)" @ref="kanbanBoardRef">
+                        @foreach (var column in KanbanColumns)
+                        {
+                            var columnTasks = GetTasksForColumn(column.Id).ToList();
+                            <TodoKanbanColumn ColumnId="@column.Id"
+                                              Title="@column.Title"
+                                              Description="@column.Description"
+                                              IsDropTarget="@(dragOverColumnId == column.Id)"
+                                              Tasks="@columnTasks">
+                                <TaskTemplate Context="task">
+                                    <TodoTaskCard Task="@task"
+                                                  IsKanban="true"
+                                                  IsCompact="@IsCompact"
+                                                  IsDetailed="@IsDetailed"
+                                                  ShowTags="@ShowTags"
+                                                  IsOverdue="@IsOverdue(task)"
+                                                  IsToday="@IsToday(task)"
+                                                  IsActiveFocusTask="@IsActiveFocusTask(task)"
+                                                  IsBeingDragged="@(draggedTaskId == task.Id)"
+                                                  IsEditing="@(editingTaskId == task.Id)"
+                                                  IsMenuOpen="@(taskMenuId == task.Id)"
+                                                  IsScheduleOpen="@(scheduleTaskId == task.Id)"
+                                                  PriorityCss="@GetPriorityCss(task.Priority)"
+                                                  DueLabel="@GetDueLabel(task)"
+                                                  VisibleSubtasks="@GetVisibleSubtasks(task)"
+                                                  SubtaskSummary="@GetSubtaskSummary(task)"
+                                                  OnToggleTask="value => ToggleTask(task.Id, value)"
+                                                  OnToggleSubtask="(subtask, value) => ToggleSubtaskAsync(task.Id, subtask.Id, value)"
+                                                  OnBeginEdit="() => BeginEdit(task.Id)"
+                                                  OnToggleMenu="() => ToggleTaskMenu(task.Id)"
+                                                  OnRemoveTask="() => RemoveTask(task.Id)"
+                                                  OnToggleFocusTask="() => ToggleFocusTask(task.Id)"
+                                                  OnToggleCalendarLink="() => ToggleCalendarLink(task.Id)"
+                                                  OnSetDoing="() => MarkTaskDoing(task.Id)"
+                                                  CanSetDoing="@CanSetTaskDoing(task)">
+                                        <EditContent>
+                                            <TodoEditCard Text="@editText"
+                                                          TextChanged="OnEditTextChanged"
+                                                          Description="@editDescription"
+                                                          DescriptionChanged="OnEditDescriptionChanged"
+                                                          Priority="@editPriority"
+                                                          PriorityChanged="OnEditPriorityChanged"
+                                                          DueDateText="@editDueDateText"
+                                                          OnDueDateChanged="OnEditDueDateChanged"
+                                                          TagsText="@editTagsText"
+                                                          TagsTextChanged="OnEditTagsChanged"
+                                                          SubtasksText="@editSubtasksText"
+                                                          SubtasksTextChanged="OnEditSubtasksChanged"
+                                                          OnSave="SaveEdit"
+                                                          OnCancel="CancelEdit" />
+                                        </EditContent>
+                                        <ScheduleContent>
+                                            <TodoScheduleCard ScheduleDateText="@scheduleDateText"
+                                                              ScheduleAllDay="@scheduleAllDay"
+                                                              ScheduleStartTimeText="@scheduleStartTimeText"
+                                                              ScheduleEndTimeText="@scheduleEndTimeText"
+                                                              OnDateChanged="OnScheduleDateChanged"
+                                                              OnAllDayChanged="OnScheduleAllDayChanged"
+                                                              OnStartTimeChanged="OnScheduleStartTimeChanged"
+                                                              OnEndTimeChanged="OnScheduleEndTimeChanged"
+                                                              OnSave="SaveScheduleToCalendar"
+                                                              OnCancel="CloseScheduleComposer" />
+                                        </ScheduleContent>
+                                    </TodoTaskCard>
+                                </TaskTemplate>
+                            </TodoKanbanColumn>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <TodoTaskListView Tasks="@VisibleTasks.ToList()">
+                        <TaskTemplate Context="task">
+                            <TodoTaskCard Task="@task"
+                                          IsKanban="false"
+                                          IsCompact="@IsCompact"
+                                          IsDetailed="@IsDetailed"
+                                          ShowTags="@ShowTags"
+                                          IsOverdue="@IsOverdue(task)"
+                                          IsToday="@IsToday(task)"
+                                          IsActiveFocusTask="@IsActiveFocusTask(task)"
+                                          IsEditing="@(editingTaskId == task.Id)"
+                                          IsMenuOpen="@(taskMenuId == task.Id)"
+                                          IsScheduleOpen="@(scheduleTaskId == task.Id)"
+                                          PriorityCss="@GetPriorityCss(task.Priority)"
+                                          DueLabel="@GetDueLabel(task)"
+                                          VisibleSubtasks="@GetVisibleSubtasks(task)"
+                                          SubtaskSummary="@GetSubtaskSummary(task)"
+                                          OnToggleTask="value => ToggleTask(task.Id, value)"
+                                          OnToggleSubtask="(subtask, value) => ToggleSubtaskAsync(task.Id, subtask.Id, value)"
+                                          OnBeginEdit="() => BeginEdit(task.Id)"
+                                          OnToggleMenu="() => ToggleTaskMenu(task.Id)"
+                                          OnRemoveTask="() => RemoveTask(task.Id)"
+                                          OnToggleFocusTask="() => ToggleFocusTask(task.Id)"
+                                          OnToggleCalendarLink="() => ToggleCalendarLink(task.Id)">
+                                <EditContent>
+                                    <TodoEditCard Text="@editText"
+                                                  TextChanged="OnEditTextChanged"
+                                                  Description="@editDescription"
+                                                  DescriptionChanged="OnEditDescriptionChanged"
+                                                  Priority="@editPriority"
+                                                  PriorityChanged="OnEditPriorityChanged"
+                                                  DueDateText="@editDueDateText"
+                                                  OnDueDateChanged="OnEditDueDateChanged"
+                                                  TagsText="@editTagsText"
+                                                  TagsTextChanged="OnEditTagsChanged"
+                                                  SubtasksText="@editSubtasksText"
+                                                  SubtasksTextChanged="OnEditSubtasksChanged"
+                                                  OnSave="SaveEdit"
+                                                  OnCancel="CancelEdit" />
+                                </EditContent>
+                                <ScheduleContent>
+                                    <TodoScheduleCard ScheduleDateText="@scheduleDateText"
+                                                      ScheduleAllDay="@scheduleAllDay"
+                                                      ScheduleStartTimeText="@scheduleStartTimeText"
+                                                      ScheduleEndTimeText="@scheduleEndTimeText"
+                                                      OnDateChanged="OnScheduleDateChanged"
+                                                      OnAllDayChanged="OnScheduleAllDayChanged"
+                                                      OnStartTimeChanged="OnScheduleStartTimeChanged"
+                                                      OnEndTimeChanged="OnScheduleEndTimeChanged"
+                                                      OnSave="SaveScheduleToCalendar"
+                                                      OnCancel="CloseScheduleComposer" />
+                                </ScheduleContent>
+                            </TodoTaskCard>
+                        </TaskTemplate>
+                    </TodoTaskListView>
+                }
+
+                @if (!IsKanbanView && IsCompact && FilteredTasks.Count() > VisibleTasks.Count())
+                {
+                    <div class="widget-footnote">Показаны первые @VisibleTasks.Count() задач из @FilteredTasks.Count().</div>
+                }
+            }
+        </div>
+    </div>
+</div>

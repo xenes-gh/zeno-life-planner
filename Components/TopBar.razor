@@ -1,0 +1,217 @@
+@inject PlannerStateService PlannerState
+@implements IDisposable
+
+<div class="topbar topbar-refined ds-panel">
+    <div class="topbar-left">
+        <button type="button"
+                class="icon-btn subtle menu-toggle-btn @(IsSidebarCollapsed ? "is-collapsed" : null)"
+                title="@(IsSidebarCollapsed ? "Показать меню" : "Свернуть меню")"
+                @onclick="ToggleSidebar">
+            <span class="menu-toggle-glyph" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+            </span>
+        </button>
+
+        <div class="topbar-view-switch" role="tablist" aria-label="Режим рабочего пространства">
+            <button type="button"
+                    class="topbar-view-btn @(CurrentViewMode == "today" ? "active" : null)"
+                    role="tab"
+                    aria-selected="@(CurrentViewMode == "today")"
+                    @onclick='() => ChangeViewMode("today")'>Сегодня</button>
+            <button type="button"
+                    class="topbar-view-btn @(CurrentViewMode == "canvas" ? "active" : null)"
+                    role="tab"
+                    aria-selected="@(CurrentViewMode == "canvas")"
+                    @onclick='() => ChangeViewMode("canvas")'>Холст</button>
+        </div>
+
+    </div>
+
+    <div class="topbar-right">
+        <button type="button"
+                class="icon-btn subtle theme-toggle-btn"
+                title="@(IsDarkTheme ? "Светлая тема" : "Тёмная тема")"
+                @onclick="ToggleTheme">
+            <span class="toolbar-svg-icon" aria-hidden="true">
+                @if (IsDarkTheme)
+                {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="4.2"></circle>
+                        <path d="M12 2.5v2.4"></path>
+                        <path d="M12 19.1v2.4"></path>
+                        <path d="M4.9 4.9l1.7 1.7"></path>
+                        <path d="M17.4 17.4l1.7 1.7"></path>
+                        <path d="M2.5 12h2.4"></path>
+                        <path d="M19.1 12h2.4"></path>
+                        <path d="M4.9 19.1l1.7-1.7"></path>
+                        <path d="M17.4 6.6l1.7-1.7"></path>
+                    </svg>
+                }
+                else
+                {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.5 14.8A8.5 8.5 0 1 1 11.2 3.5a6.6 6.6 0 0 0 9.3 11.3Z"></path>
+                    </svg>
+                }
+            </span>
+        </button>
+
+        <div class="topbar-notifications">
+            <button type="button" class="icon-btn subtle notification-button" title="Уведомления" @onclick="ToggleNotifications">
+                <span class="toolbar-svg-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7 9a5 5 0 1 1 10 0c0 4 1.5 5.6 2.2 6.3H4.8C5.5 14.6 7 13 7 9Z"></path>
+                        <path d="M10 18a2.2 2.2 0 0 0 4 0"></path>
+                    </svg>
+                </span>
+                @if (Notifications.Count > 0)
+                {
+                    <span class="notification-badge">@Notifications.Count</span>
+                }
+            </button>
+
+            @if (showNotifications)
+            {
+                <div class="notifications-popover ds-panel">
+                    <div class="notifications-header">
+                        <strong>Уведомления</strong>
+                        <span>@(Notifications.Count == 0 ? "всё спокойно" : $"{Notifications.Count} активн.")</span>
+                    </div>
+
+                    @if (Notifications.Count == 0)
+                    {
+                        <div class="notifications-empty">На сейчас всё под контролем.</div>
+                    }
+                    else
+                    {
+                        @foreach (var item in Notifications)
+                        {
+                            <div class="notification-item">
+                                <div class="notification-dot"></div>
+                                <div>
+                                    <strong>@item.Title</strong>
+                                    <p>@item.Text</p>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        <button type="button" class="topbar-profile-btn" title="Профиль">
+            <span class="toolbar-svg-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="3.2"></circle>
+                    <path d="M5 19c1.6-3 4-4.5 7-4.5s5.4 1.5 7 4.5"></path>
+                </svg>
+            </span>
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string CurrentWorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string CurrentViewMode { get; set; } = "canvas";
+    [Parameter] public IReadOnlyList<WorkspaceInfo> Workspaces { get; set; } = Array.Empty<WorkspaceInfo>();
+    [Parameter] public bool IsDarkTheme { get; set; }
+    [Parameter] public bool IsSidebarCollapsed { get; set; }
+    [Parameter] public EventCallback<string> OnWorkspaceChanged { get; set; }
+    [Parameter] public EventCallback<string> OnViewModeChanged { get; set; }
+    [Parameter] public EventCallback OnCreateWorkspace { get; set; }
+    [Parameter] public EventCallback OnToggleSidebar { get; set; }
+    [Parameter] public EventCallback OnToggleTheme { get; set; }
+    [Parameter] public EventCallback OnQuickCapture { get; set; }
+
+    private bool showNotifications;
+    private List<NotificationItem> Notifications => BuildNotifications();
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private List<NotificationItem> BuildNotifications()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentWorkspaceId))
+            return [];
+
+        var data = PlannerState.GetWorkspaceData(CurrentWorkspaceId);
+        var summary = WorkspaceTodaySummaryBuilder.Build(data);
+        var result = new List<NotificationItem>();
+        var upcomingEvent = summary.NextEvent is not null && summary.NextEvent.Start.Date <= DateTime.Today.AddDays(1)
+            ? summary.NextEvent
+            : null;
+
+        if (upcomingEvent is not null)
+            result.Add(new NotificationItem("Ближайшее событие", $"{upcomingEvent.Title} · {upcomingEvent.Start:dd.MM HH:mm}"));
+
+        if (summary.OpenTasksCount > 0)
+            result.Add(new NotificationItem("Незавершённые задачи", $"Осталось задач: {summary.OpenTasksCount}. Выдели одну как главный фокус дня."));
+
+        if (summary.ActiveFocusTask is not null)
+            result.Add(new NotificationItem("Главный фокус", $"Сейчас выбрана задача: {summary.ActiveFocusTask.Text}"));
+
+        if (summary.HabitsCount > 0 && summary.CompletedHabitsToday == 0)
+            result.Add(new NotificationItem("Привычки", "Сегодня ещё нет отметок по привычкам."));
+
+        if (summary.FocusMinutesToday == 0)
+            result.Add(new NotificationItem("Фокус", "Сегодня ещё не было фокус-сессий. Начни с 15 минут."));
+
+        return result;
+    }
+
+    private void ToggleNotifications()
+    {
+        showNotifications = !showNotifications;
+    }
+
+    private async Task ChangeWorkspace(string workspaceId)
+    {
+        showNotifications = false;
+        await OnWorkspaceChanged.InvokeAsync(workspaceId);
+    }
+
+    private async Task ChangeViewMode(string viewMode)
+    {
+        if (CurrentViewMode == viewMode)
+            return;
+
+        showNotifications = false;
+        await OnViewModeChanged.InvokeAsync(viewMode);
+    }
+
+    private async Task CreateWorkspace()
+    {
+        showNotifications = false;
+        await OnCreateWorkspace.InvokeAsync();
+    }
+
+    private async Task ToggleSidebar()
+    {
+        await OnToggleSidebar.InvokeAsync();
+    }
+
+    private async Task ToggleTheme()
+    {
+        showNotifications = false;
+        await OnToggleTheme.InvokeAsync();
+    }
+
+    private async Task OpenQuickCapture()
+    {
+        showNotifications = false;
+        await OnQuickCapture.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+
+    private sealed record NotificationItem(string Title, string Text);
+}

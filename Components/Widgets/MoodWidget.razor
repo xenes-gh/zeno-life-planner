@@ -1,0 +1,46 @@
+@inject PlannerStateService PlannerState
+
+<div class="zen-widget-shell mood-widget @ModeCssClass">
+    <div class="zen-widget-hero compact">
+        <div>
+            <div class="zen-widget-kicker">Самочувствие</div>
+            <div class="zen-widget-title">Настроение и энергия</div>
+            <div class="zen-widget-value">@MoodText</div>
+        </div>
+        <button type="button" class="btn btn-light zen-inline-btn" @onclick="BoostMood">+ отметка</button>
+    </div>
+
+    <MiniSparkline Values="Trend.Select(x => (double)x)" AriaLabel="Тренд самочувствия" />
+
+    <div class="zen-metric-grid">
+        <div><span>Настроение</span><strong>@(LatestMood?.Mood ?? 0)/5</strong></div>
+        <div><span>Энергия</span><strong>@(LatestMood?.Energy ?? 0)/5</strong></div>
+        <div><span>Записей</span><strong>@Data.MoodEntries.Count</strong></div>
+    </div>
+
+    @if (IsDetailed && LatestMood is not null)
+    {
+        <div class="zen-note-card">@LatestMood.Note</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private MoodEntryItem? LatestMood => Data.MoodEntries.OrderByDescending(x => x.Date).FirstOrDefault();
+    private IEnumerable<int> Trend => Enumerable.Range(0, 7).Select(offset =>
+    {
+        var date = DateTime.Today.AddDays(offset - 6).Date;
+        return (int)Math.Round(Data.MoodEntries.Where(x => x.Date.Date == date).Select(x => (x.Mood + x.Energy) * 10d).DefaultIfEmpty(0d).Average());
+    }).ToArray();
+    private string MoodText => LatestMood is null ? "Нет данных" : $"{LatestMood.Mood}/5 · {LatestMood.Energy}/5";
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : DisplayMode == "compact" ? "is-compact" : "is-normal";
+    private void BoostMood()
+    {
+        Data.MoodEntries.Add(new MoodEntryItem { Mood = 4, Energy = 4, Note = "Быстрый чек-ин", Date = DateTime.Today });
+        PlannerState.NotifyChanged();
+    }
+}

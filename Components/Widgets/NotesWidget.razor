@@ -1,0 +1,359 @@
+@inject PlannerStateService PlannerState
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="notes-widget simple-notes live-notes-card widget-content-shell @ModeCssClass @(IsExpanded ? "notes-expanded-dashboard" : null)">
+    @if (IsExpanded)
+    {
+        <div class="notes-expanded-layout notes-rich-layout">
+            <section class="notes-expanded-main notes-rich-main">
+                @RenderNotesEditor()
+            </section>
+
+            <details class="expanded-side-disclosure" open>
+                <summary>Детали заметок</summary>
+                <aside class="notes-expanded-side notes-rich-side">
+                    <div class="todo-expanded-card">
+                        <div class="todo-expanded-card-title">Быстрая сводка</div>
+                        <div class="todo-expanded-kpi-grid">
+                            <div><span>Символы</span><strong>@DraftText.Length</strong></div>
+                            <div><span>Слова</span><strong>@WordCount</strong></div>
+                            <div><span>Строки</span><strong>@LineCount</strong></div>
+                            <div><span>Абзацы</span><strong>@ParagraphCount</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="todo-expanded-card">
+                        <div class="todo-expanded-card-title">Открытые вкладки</div>
+                        <div class="notes-template-list">
+                            @foreach (var tab in Tabs)
+                            {
+                                <div class="notes-side-tab-row @(tab.Id == ActiveTab?.Id ? "active" : null)">
+                                    <strong>@tab.Title</strong>
+                                    <span>@tab.UpdatedAt.ToString("dd.MM HH:mm")</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                </aside>
+            </details>
+        </div>
+    }
+    else
+    {
+        @RenderNotesEditor()
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private readonly string EditorId = $"notes-editor-{Guid.NewGuid():N}";
+    private ElementReference EditorRef;
+    private string _lastWorkspaceId = string.Empty;
+    private string _loadedTabSignature = string.Empty;
+    private bool _editorSyncPending = true;
+    private bool _editorReady;
+    private bool _isDisposed;
+    private string DraftHtml { get; set; } = string.Empty;
+    private string DraftText { get; set; } = string.Empty;
+    private string DraftTitle { get; set; } = string.Empty;
+    private bool IsDirty { get; set; }
+    private DateTime? LastSavedAt { get; set; }
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private IReadOnlyList<WorkspaceNoteTab> Tabs => Data.NoteTabs;
+    private WorkspaceNoteTab? ActiveTab => Data.NoteTabs.FirstOrDefault(x => x.Id == Data.ActiveNoteTabId) ?? Data.NoteTabs.FirstOrDefault();
+    private bool IsCompact => DisplayMode == "compact";
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : IsCompact ? "is-compact" : "is-normal";
+    private string Placeholder => IsCompact ? "Короткая заметка..." : "Начни писать заметку...";
+    private string EditorContentEditable => "true";
+    private string FooterText => $"{DraftText.Length} символов · {SaveStateText}";
+    private string SaveStateText => IsDirty ? "Черновик" : "Сохранено";
+    private string EditorShellCssClass => IsExpanded ? "is-expanded-editor" : IsDetailed ? "is-detailed-editor" : IsCompact ? "is-compact-editor" : "is-normal-editor";
+    private int WordCount => string.IsNullOrWhiteSpace(DraftText) ? 0 : DraftText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+    private int LineCount => string.IsNullOrEmpty(DraftText) ? 0 : DraftText.Split('\n').Length;
+    private int ParagraphCount => string.IsNullOrWhiteSpace(DraftText) ? 0 : DraftText.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+        EnsureNotesData();
+        LoadActiveTabIntoDraft(force: true);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(_lastWorkspaceId, WorkspaceId, StringComparison.Ordinal))
+        {
+            _lastWorkspaceId = WorkspaceId;
+            EnsureNotesData();
+            LoadActiveTabIntoDraft(force: true);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_editorSyncPending)
+            return;
+
+        _editorSyncPending = false;
+        _editorReady = true;
+        await JS.InvokeVoidAsync("workspaceNotes.setHtml", EditorId, DraftHtml);
+    }
+
+    private RenderFragment RenderNotesEditor() => @<div class="notes-rich-shell">
+        <div class="notes-tabs-row">
+            <div class="notes-tabs-scroll">
+                @foreach (var tab in Tabs)
+                {
+                    var isActive = tab.Id == ActiveTab?.Id;
+                    <button type="button"
+                            class="notes-tab-chip @(isActive ? "active" : null)"
+                            @onclick='() => ActivateTabAsync(tab.Id)'>
+                        <span>@tab.Title</span>
+                    </button>
+                }
+            </div>
+            <div class="notes-tab-actions">
+                <button type="button" class="icon-btn subtle small notes-tab-icon" title="Новая вкладка" @onclick="AddTabAsync">＋</button>
+                <button type="button" class="icon-btn subtle small notes-tab-icon" title="Удалить вкладку" @onclick="DeleteCurrentTabAsync" disabled="@(Tabs.Count <= 1)">✕</button>
+            </div>
+        </div>
+
+        <div class="notes-title-row">
+            <input class="notes-title-input @(IsCompact ? "is-compact-title" : null)"
+                   value="@DraftTitle"
+                   @oninput="HandleTitleInput"
+                   maxlength="50"
+                   placeholder="Название заметки" />
+
+            <div class="notes-save-box @(IsCompact ? "compact" : null)">
+                <button type="button" class="notes-save-btn @(IsCompact ? "compact" : null)" @onclick="SaveAsync">Сохранить</button>
+            </div>
+        </div>
+
+        @if (!IsCompact)
+        {
+            <div class="notes-toolbar enhanced notes-rich-toolbar">
+                <button type="button" class="notes-format-btn" title="Жирный" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("bold")'><strong>B</strong></button>
+                <button type="button" class="notes-format-btn" title="Курсив" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("italic")'><em>I</em></button>
+                <button type="button" class="notes-format-btn" title="Подчеркнуть" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("underline")'><span class="notes-format-underline">U</span></button>
+                <button type="button" class="notes-format-btn" title="Подзаголовок" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("formatBlock", "<h3>")'>H</button>
+                <button type="button" class="notes-format-btn accent" title="Маркер цветом пространства" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("hiliteColor", "__accent__")'>Маркер</button>
+                <button type="button" class="notes-format-btn" title="Список" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("insertUnorderedList")'>• Список</button>
+                <button type="button" class="notes-format-btn" title="Сбросить форматирование" @onmousedown:preventDefault="true" @onclick='() => ApplyFormatAsync("clearFormatting")'>Сбросить формат</button>
+            </div>
+        }
+
+        <div class="notes-editor-shell @EditorShellCssClass">
+            <div id="@EditorId"
+                 @ref="EditorRef"
+                 class="notes-editor @EditorShellCssClass"
+                 contenteditable="@EditorContentEditable"
+                 data-placeholder="@Placeholder"
+                 @oninput="HandleEditorInputAsync"></div>
+        </div>
+
+        <div class="notes-footer notes-footer-rich">
+            <span>@FooterText</span>
+            @if (IsDetailed)
+            {
+                <strong>Вкладок: @Tabs.Count</strong>
+            }
+        </div>
+    </div>;
+
+    private void EnsureNotesData()
+    {
+        _ = Data;
+    }
+
+    private void LoadActiveTabIntoDraft(bool force)
+    {
+        var active = ActiveTab;
+        if (active is null)
+            return;
+
+        var nextSignature = BuildTabSignature(active);
+        if (!force && nextSignature == _loadedTabSignature)
+            return;
+
+        DraftHtml = active.HtmlContent ?? string.Empty;
+        DraftText = NotesContentHelper.HtmlToPlainText(active.HtmlContent);
+        DraftTitle = string.IsNullOrWhiteSpace(active.Title)
+            ? NotesContentHelper.BuildDefaultTitle(DraftText, GetTabIndex(active) + 1)
+            : active.Title;
+        LastSavedAt = active.UpdatedAt;
+        IsDirty = false;
+        _loadedTabSignature = nextSignature;
+        _editorSyncPending = true;
+    }
+
+    private int GetTabIndex(WorkspaceNoteTab tab)
+    {
+        var index = Data.NoteTabs.IndexOf(tab);
+        return index < 0 ? 0 : index;
+    }
+
+    private string BuildTabSignature(WorkspaceNoteTab tab)
+        => $"{tab.Id}|{tab.Title}|{tab.UpdatedAt.Ticks}|{tab.HtmlContent?.Length ?? 0}";
+
+    private void HandleTitleInput(ChangeEventArgs e)
+    {
+        var nextTitle = e.Value?.ToString() ?? string.Empty;
+        DraftTitle = nextTitle.Length <= 50 ? nextTitle : nextTitle[..50];
+        IsDirty = true;
+    }
+
+    private async Task HandleEditorInputAsync()
+    {
+        await SyncDraftFromEditorAsync();
+    }
+
+    private async Task SyncDraftFromEditorAsync()
+    {
+        if (!_editorReady)
+            return;
+
+        DraftHtml = NotesContentHelper.NormalizeHtml(await JS.InvokeAsync<string>("workspaceNotes.getHtml", EditorId));
+        DraftText = await JS.InvokeAsync<string>("workspaceNotes.getText", EditorId);
+
+        var active = ActiveTab;
+        IsDirty = active is null || DraftHtml != NotesContentHelper.NormalizeHtml(active.HtmlContent) || ResolveTitle() != active.Title;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private string ResolveTitle()
+    {
+        var candidate = (DraftTitle ?? string.Empty).Trim();
+        if (candidate.Length > 50)
+            candidate = candidate[..50].TrimEnd();
+
+        return string.IsNullOrWhiteSpace(candidate)
+            ? NotesContentHelper.BuildDefaultTitle(DraftText, (ActiveTab is null ? 0 : GetTabIndex(ActiveTab)) + 1)
+            : candidate;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editorReady)
+            await SyncDraftFromEditorAsync();
+
+        var active = ActiveTab;
+        if (active is null)
+            return;
+
+        active.Title = ResolveTitle();
+        active.HtmlContent = NotesContentHelper.NormalizeHtml(DraftHtml);
+        active.UpdatedAt = DateTime.Now;
+        Data.ActiveNoteTabId = active.Id;
+        Data.NotesText = NotesContentHelper.HtmlToPlainText(active.HtmlContent);
+        DraftTitle = active.Title;
+        DraftText = Data.NotesText;
+        LastSavedAt = active.UpdatedAt;
+        IsDirty = false;
+        _loadedTabSignature = BuildTabSignature(active);
+        PlannerState.NotifyChanged();
+    }
+
+    private async Task ActivateTabAsync(string tabId)
+    {
+        if (string.Equals(tabId, ActiveTab?.Id, StringComparison.Ordinal))
+            return;
+
+        if (IsDirty)
+            await SaveAsync();
+
+        Data.ActiveNoteTabId = tabId;
+        var next = Tabs.FirstOrDefault(x => x.Id == tabId);
+        Data.NotesText = next is null ? string.Empty : NotesContentHelper.HtmlToPlainText(next.HtmlContent);
+        PlannerState.NotifyChanged();
+        LoadActiveTabIntoDraft(force: true);
+    }
+
+    private async Task AddTabAsync()
+    {
+        if (IsDirty)
+            await SaveAsync();
+
+        var nextIndex = Tabs.Count + 1;
+        var newTab = new WorkspaceNoteTab
+        {
+            Title = $"Заметка {nextIndex}",
+            HtmlContent = string.Empty,
+            UpdatedAt = DateTime.Now
+        };
+
+        Data.NoteTabs.Add(newTab);
+        Data.ActiveNoteTabId = newTab.Id;
+        Data.NotesText = string.Empty;
+        PlannerState.NotifyChanged();
+        LoadActiveTabIntoDraft(force: true);
+    }
+
+    private async Task DeleteCurrentTabAsync()
+    {
+        if (Tabs.Count <= 1)
+        {
+            var active = ActiveTab;
+            if (active is null)
+                return;
+
+            active.Title = "Заметка 1";
+            active.HtmlContent = string.Empty;
+            active.UpdatedAt = DateTime.Now;
+            Data.NotesText = string.Empty;
+            PlannerState.NotifyChanged();
+            LoadActiveTabIntoDraft(force: true);
+            return;
+        }
+
+        if (IsDirty)
+            await SaveAsync();
+
+        var activeTab = ActiveTab;
+        if (activeTab is null)
+            return;
+
+        var currentIndex = GetTabIndex(activeTab);
+        Data.NoteTabs.Remove(activeTab);
+        var fallbackIndex = Math.Clamp(currentIndex - 1, 0, Data.NoteTabs.Count - 1);
+        Data.ActiveNoteTabId = Data.NoteTabs[fallbackIndex].Id;
+        Data.NotesText = NotesContentHelper.HtmlToPlainText(Data.NoteTabs[fallbackIndex].HtmlContent);
+        PlannerState.NotifyChanged();
+        LoadActiveTabIntoDraft(force: true);
+    }
+
+    private async Task ApplyFormatAsync(string command, string? value = null)
+    {
+        await JS.InvokeVoidAsync("workspaceNotes.exec", EditorId, command, value);
+        await SyncDraftFromEditorAsync();
+    }
+
+    private void HandleStateChanged()
+    {
+        if (_isDisposed)
+            return;
+
+        _ = InvokeAsync(() =>
+        {
+            EnsureNotesData();
+            if (!IsDirty)
+                LoadActiveTabIntoDraft(force: false);
+
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+    }
+
+    public void Dispose()
+    {
+        _isDisposed = true;
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

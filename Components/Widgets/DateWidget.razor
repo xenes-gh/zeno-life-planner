@@ -1,0 +1,39 @@
+@using System.Globalization
+
+<div class="date-widget widget-content-shell @ModeCssClass">
+    <div class="date-widget-kicker">Сегодня</div>
+    <div class="date-widget-main">
+        <div class="date-widget-number">@Today.ToString("dd")</div>
+        <div class="date-widget-copy">
+            <strong>@Today.ToString("MMMM yyyy", RussianCulture)</strong>
+            <span>@Capitalize(Today.ToString("dddd", RussianCulture))</span>
+        </div>
+    </div>
+
+    @if (!IsCompact)
+    {
+        <div class="date-widget-meta">
+            <span>@Today.ToString("dd.MM.yyyy")</span>
+            <span>@WeekLabel</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private static readonly CultureInfo RussianCulture = new("ru-RU");
+    private DateTime Today => DateTime.Today;
+    private bool IsCompact => DisplayMode == "compact" && !IsExpanded;
+    private string ModeCssClass => IsExpanded ? "date-expanded" : IsCompact ? "date-compact" : "date-normal";
+    private string WeekLabel => $"{RussianCulture.Calendar.GetWeekOfYear(Today, CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday)} неделя";
+
+    private static string Capitalize(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return value;
+
+        return char.ToUpper(value[0], RussianCulture) + value[1..];
+    }
+}

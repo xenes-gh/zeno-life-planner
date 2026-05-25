@@ -1,0 +1,340 @@
+@inject PlannerStateService PlannerState
+@implements IDisposable
+
+<div class="timer-widget timer-live-card widget-content-shell @ModeCssClass @(IsExpanded ? "timer-expanded-dashboard" : null)">
+    <div class="timer-shell-card @(TimerState.IsRunning ? "is-running" : null) @(CurrentSessionKind == "break" ? "is-break" : "is-focus")">
+        @if (!IsCompact)
+        {
+            <div class="timer-mode-row simplified timer-mode-polish-row">
+                <div class="timer-segmented-control" role="tablist" aria-label="Тип сессии">
+                    <button type="button"
+                            class="timer-kind-btn @(CurrentSessionKind == "focus" ? "active" : null)"
+                            disabled="@IsSessionConfigLocked"
+                            @onclick='() => SetSessionKind("focus")'>
+                        Фокус
+                    </button>
+                    <button type="button"
+                            class="timer-kind-btn @(CurrentSessionKind == "break" ? "active" : null)"
+                            disabled="@IsSessionConfigLocked"
+                            @onclick='() => SetSessionKind("break")'>
+                        Перерыв
+                    </button>
+                </div>
+
+                <div class="timer-status-pill @SessionStatusCss">@SessionStatusText</div>
+            </div>
+        }
+        else
+        {
+            <div class="timer-status-pill compact @SessionStatusCss">@CompactStatusText</div>
+        }
+
+        <div class="timer-hero @(IsCompact ? "compact" : null)">
+            <div class="timer-progress-wrap @(CurrentSessionKind == "break" ? "is-break" : null)">
+                <svg class="timer-progress-ring" viewBox="0 0 240 240" aria-hidden="true">
+                    <circle class="timer-progress-track" cx="120" cy="120" r="98"></circle>
+                    <circle class="timer-progress-value" cx="120" cy="120" r="98" style="@ProgressCircleStyle"></circle>
+                </svg>
+
+                <div class="timer-progress-center">
+                    @if (!IsCompact)
+                    {
+                        <div class="timer-progress-kicker">@SessionKindLabel</div>
+                    }
+
+                    <div class="timer-value live">@DisplayTime</div>
+                    <div class="timer-meta @(IsCompact ? "compact-two-line" : null)">@(IsCompact ? CompactHeroSubline : HeroSubline)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="timer-actions-row timer-main-actions">
+            <button type="button" class="wide-widget-btn primary timer-primary-btn" @onclick="ToggleTimer">@(TimerState.IsRunning ? "Пауза" : "Старт")</button>
+            <button type="button" class="wide-widget-btn" @onclick="ResetTimer">Сброс</button>
+        </div>
+
+        @if (!IsCompact)
+        {
+            <div class="timer-duration-panel">
+                <div class="timer-presets @(IsExpanded ? "expanded" : null)">
+                    @foreach (var minutes in ActivePresets)
+                    {
+                        <button type="button" class="timer-preset @(TimerState.SessionMinutes == minutes ? "active" : null)" disabled="@IsSessionConfigLocked" @onclick='() => SetMinutes(minutes)'>@minutes мин</button>
+                    }
+                </div>
+
+                <div class="timer-custom-row">
+                    <label class="timer-inline-label" for="@CustomMinutesInputId">Своё время</label>
+                    <div class="timer-custom-control">
+                        <input id="@CustomMinutesInputId"
+                               class="timer-custom-input"
+                               type="number"
+                               min="1"
+                               max="180"
+                               value="@customMinutesInput"
+                               disabled="@IsSessionConfigLocked"
+                               @oninput="OnCustomMinutesChanged" />
+                        <span>мин</span>
+                        <button type="button" class="timer-inline-apply" disabled="@IsSessionConfigLocked" @onclick="ApplyCustomMinutes">Применить</button>
+                    </div>
+                </div>
+            </div>
+
+            @if (CurrentSessionKind == "focus")
+            {
+                <div class="timer-task-picker">
+                    <span>Связать с задачей</span>
+                    <select class="mode-select" value="@selectedTaskId" disabled="@IsSessionConfigLocked" @onchange="OnSelectedTaskChanged">
+                        <option value="">Без привязки</option>
+                        @foreach (var task in OpenTasks)
+                        {
+                            <option @key="task.Id" value="@task.Id">@task.Text</option>
+                        }
+                    </select>
+                </div>
+            }
+        }
+
+    </div>
+
+    @if (IsDetailed)
+    {
+        <div class="history-row timer-history-row @(HasSessionHistory ? "has-actions" : null)">
+            <span>@HistorySummaryText</span>
+            @if (HasSessionHistory)
+            {
+                <button type="button" class="timer-history-clear-btn" @onclick="ClearSessionHistory">Очистить историю</button>
+            }
+        </div>
+
+        @if (RecentSessions.Any())
+        {
+            <div class="session-history-list timer-session-history">
+                @foreach (var session in RecentSessions)
+                {
+                    <div @key="session.Id" class="session-history-item timer-session-history-item">
+                        <div>
+                            <strong>@session.Mode</strong>
+                            <div>@GetSessionTimestamp(session).ToString("dd.MM HH:mm") · @session.DurationMinutes мин</div>
+                        </div>
+                        <div class="timer-session-history-side">
+                            <span>@(string.IsNullOrWhiteSpace(session.TaskTitle) ? (session.Mode == "Перерыв" ? "Восстановление" : "Без задачи") : session.TaskTitle)</span>
+                            <button type="button" class="timer-history-delete-btn" title="Удалить запись" @onclick='() => RemoveSession(session.Id)'>✕</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    @if (IsExpanded)
+    {
+        <details class="expanded-side-disclosure">
+            <summary>Детали фокуса</summary>
+            <aside class="timer-expanded-side">
+                <div class="timer-side-card">
+                    <div class="todo-expanded-card-title">Ближайшие задачи для фокуса</div>
+                    @if (!FocusQueue.Any())
+                    {
+                        <p class="widget-footnote">Нет открытых задач для следующей сессии.</p>
+                    }
+                    else
+                    {
+                        <div class="todo-expanded-chip-wrap">
+                            @foreach (var task in FocusQueue)
+                            {
+                                <button type="button" class="todo-expanded-chip-btn @(selectedTaskId == task.Id ? "active" : null)" disabled="@IsSessionConfigLocked" @onclick='() => SelectTask(task.Id)'>@task.Text</button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="timer-side-card">
+                    <div class="todo-expanded-card-title timer-side-card-head">
+                        <span>Журнал сессий</span>
+                        @if (ExtendedRecentSessions.Any())
+                        {
+                            <button type="button" class="timer-history-clear-btn" @onclick="ClearSessionHistory">Очистить историю</button>
+                        }
+                    </div>
+                    @if (!ExtendedRecentSessions.Any())
+                    {
+                        <p class="widget-footnote">После первой завершённой сессии здесь появится журнал.</p>
+                    }
+                    else
+                    {
+                        <div class="session-history-list expanded">
+                            @foreach (var session in ExtendedRecentSessions)
+                            {
+                                <div @key="session.Id" class="session-history-item timer-session-history-item">
+                                    <div>
+                                        <strong>@GetSessionTimestamp(session).ToString("dd.MM HH:mm")</strong>
+                                        <div>@session.Mode · @session.DurationMinutes мин</div>
+                                    </div>
+                                    <div class="timer-session-history-side">
+                                        <span>@(string.IsNullOrWhiteSpace(session.TaskTitle) ? (session.Mode == "Перерыв" ? "Восстановление" : "Без задачи") : session.TaskTitle)</span>
+                                        <button type="button" class="timer-history-delete-btn" title="Удалить запись" @onclick='() => RemoveSession(session.Id)'>✕</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </aside>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+
+    private static readonly int[] FocusPresets = [15, 25, 50];
+    private static readonly int[] BreakPresets = [5, 10, 15];
+    private const double RingRadius = 98d;
+    private const double RingCircumference = 2d * Math.PI * RingRadius;
+
+    private string selectedTaskId = string.Empty;
+    private int customMinutesInput = 15;
+
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private FocusTimerState TimerState => PlannerState.GetTimerState(WorkspaceId);
+    private string DisplayTime
+    {
+        get
+        {
+            var remainingSeconds = Math.Max(0, TimerState.RemainingSeconds);
+            var totalMinutes = remainingSeconds / 60;
+            var seconds = remainingSeconds % 60;
+            return $"{totalMinutes:00}:{seconds:00}";
+        }
+    }
+    private List<FocusSessionItem> Sessions => Data.FocusSessions;
+    private List<TodoTaskItem> OpenTasks => Data.Todos.Where(x => !x.Done).OrderByDescending(x => x.CreatedAt).ToList();
+    private string? SelectedTaskTitle => OpenTasks.FirstOrDefault(x => x.Id == selectedTaskId)?.Text;
+    private IEnumerable<FocusSessionItem> RecentSessions => Sessions.OrderByDescending(FocusSessionTimeline.GetRecordedAt).Take(2);
+    private IEnumerable<FocusSessionItem> ExtendedRecentSessions => Sessions.OrderByDescending(FocusSessionTimeline.GetRecordedAt).Take(8);
+    private IEnumerable<TodoTaskItem> FocusQueue => OpenTasks.Take(6);
+    private bool IsCompact => DisplayMode == "compact";
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : IsCompact ? "is-compact" : "is-normal";
+    private string CurrentSessionKind => TimerState.SessionKind == "break" ? "break" : "focus";
+    private IReadOnlyList<int> ActivePresets => CurrentSessionKind == "break" ? BreakPresets : FocusPresets;
+    private string SessionKindLabel => CurrentSessionKind == "break" ? "Перерыв" : "Фокус";
+    private string SessionStatusCss => TimerState.IsRunning ? "running" : "idle";
+    private string SessionStatusText => TimerState.IsRunning ? "Сессия идёт" : "Готов к старту";
+    private string CompactStatusText => TimerState.IsRunning ? "Сессия идёт" : SessionKindLabel;
+    private string HeroSubline => TimerState.IsRunning
+        ? (CurrentSessionKind == "break" ? "Небольшая пауза на восстановление" : "Один блок без отвлечений")
+        : CurrentSessionKind == "break"
+            ? "Для отдыха и перезагрузки"
+            : "Для спокойной работы в одном ритме";
+    private string CompactHeroSubline => TimerState.IsRunning
+        ? (CurrentSessionKind == "break" ? @"Пауза
+на восстановление" : @"Один блок
+без отвлечений")
+        : CurrentSessionKind == "break"
+            ? @"Отдых
+и перезагрузка"
+            : @"Спокойная работа
+в одном ритме";
+    private bool HasSessionHistory => Sessions.Count != 0;
+    private string HistorySummaryText => HasSessionHistory ? "Последние сессии" : "После первой завершённой сессии здесь появится история.";
+    private bool IsSessionConfigLocked => TimerState.IsRunning || TimerState.RemainingSeconds != TimerState.SessionMinutes * 60;
+    private string ProgressCircleStyle
+    {
+        get
+        {
+            var totalSeconds = Math.Max(1, TimerState.SessionMinutes * 60);
+            var elapsedSeconds = Math.Clamp(totalSeconds - TimerState.RemainingSeconds, 0, totalSeconds);
+            var progress = elapsedSeconds / (double)totalSeconds;
+            var offset = RingCircumference * (1d - progress);
+            return FormattableString.Invariant($"stroke-dasharray:{RingCircumference:F2};stroke-dashoffset:{offset:F2};");
+        }
+    }
+
+    private string CustomMinutesInputId => $"timer-custom-{WorkspaceId}";
+
+    protected override void OnInitialized()
+    {
+        PlannerState.Changed += HandleStateChanged;
+        selectedTaskId = Data.TimerLinkedTaskId ?? string.Empty;
+        SyncEditorValues();
+    }
+
+    private void HandleStateChanged()
+    {
+        var desiredTaskId = Data.TimerLinkedTaskId ?? string.Empty;
+        if (selectedTaskId != desiredTaskId)
+            selectedTaskId = desiredTaskId;
+
+        SyncEditorValues();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void SyncEditorValues()
+    {
+        customMinutesInput = TimerState.SessionMinutes;
+    }
+
+    private void OnSelectedTaskChanged(ChangeEventArgs e)
+    {
+        selectedTaskId = e.Value?.ToString() ?? string.Empty;
+        PlannerState.SetTimerLinkedTask(WorkspaceId, string.IsNullOrWhiteSpace(selectedTaskId) ? null : selectedTaskId);
+    }
+
+    private void SelectTask(string taskId)
+    {
+        selectedTaskId = taskId;
+        PlannerState.SetTimerLinkedTask(WorkspaceId, taskId);
+    }
+
+    private void SetSessionKind(string sessionKind)
+    {
+        PlannerState.SetTimerSessionKind(WorkspaceId, sessionKind);
+    }
+
+    private void SetMinutes(int minutes)
+    {
+        PlannerState.SetTimerMinutes(WorkspaceId, minutes);
+    }
+
+    private void OnCustomMinutesChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var minutes))
+            customMinutesInput = Math.Clamp(minutes, 1, 180);
+    }
+
+    private void ApplyCustomMinutes()
+    {
+        PlannerState.SetTimerMinutes(WorkspaceId, customMinutesInput);
+    }
+
+    private static DateTime GetSessionTimestamp(FocusSessionItem session) => FocusSessionTimeline.GetRecordedAt(session);
+
+    private void RemoveSession(string sessionId)
+    {
+        PlannerState.RemoveFocusSession(WorkspaceId, sessionId);
+    }
+
+    private void ClearSessionHistory()
+    {
+        PlannerState.ClearFocusSessions(WorkspaceId);
+    }
+
+    private void ToggleTimer()
+    {
+        PlannerState.ToggleTimer(WorkspaceId);
+    }
+
+    private void ResetTimer()
+    {
+        PlannerState.ResetTimer(WorkspaceId);
+    }
+
+    public void Dispose()
+    {
+        PlannerState.Changed -= HandleStateChanged;
+    }
+}

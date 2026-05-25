@@ -1,0 +1,49 @@
+@inject PlannerStateService PlannerState
+
+<div class="zen-widget-shell nutrition-widget @ModeCssClass">
+    <div class="zen-widget-hero compact">
+        <div>
+            <div class="zen-widget-kicker">Питание</div>
+            <div class="zen-widget-title">Вода и рацион</div>
+            <div class="zen-widget-value">@TodayWater мл</div>
+        </div>
+        <button type="button" class="btn btn-light zen-inline-btn" @onclick="AddWater">+ вода</button>
+    </div>
+
+    <MiniSparkline Values="WaterTrend.Select(x => (double)x)" AriaLabel="Тренд воды" />
+
+    <div class="zen-metric-grid">
+        <div><span>Калории</span><strong>@TodayCalories</strong></div>
+        <div><span>Белок</span><strong>@TodayProtein г</strong></div>
+        <div><span>Приёмы</span><strong>@MealsToday.Count</strong></div>
+    </div>
+
+    @if (IsDetailed)
+    {
+        <div class="zen-list-block">
+            @foreach (var meal in MealsToday)
+            {
+                <div class="zen-list-row" @key="meal.Id"><strong>@meal.MealType: @meal.Title</strong><span>@meal.Calories ккал</span></div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string WorkspaceId { get; set; } = string.Empty;
+    [Parameter] public string DisplayMode { get; set; } = "normal";
+    [Parameter] public bool IsExpanded { get; set; }
+    private WorkspaceData Data => PlannerState.GetWorkspaceData(WorkspaceId);
+    private List<MealEntryItem> MealsToday => Data.Meals.Where(x => x.Date.Date == DateTime.Today).OrderBy(x => x.Date).ToList();
+    private int TodayWater => MealsToday.Sum(x => x.WaterMl);
+    private int TodayCalories => MealsToday.Sum(x => x.Calories);
+    private int TodayProtein => MealsToday.Sum(x => x.Protein);
+    private IEnumerable<int> WaterTrend => WidgetAnalyticsService.BuildWaterTrend(Data, DateTime.Today);
+    private bool IsDetailed => DisplayMode == "detailed" || IsExpanded;
+    private string ModeCssClass => IsDetailed ? "is-detailed" : DisplayMode == "compact" ? "is-compact" : "is-normal";
+    private void AddWater()
+    {
+        Data.Meals.Add(new MealEntryItem { Title = "Стакан воды", MealType = "Вода", WaterMl = 250, Date = DateTime.Today });
+        PlannerState.NotifyChanged();
+    }
+}
