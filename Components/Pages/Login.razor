@@ -1,0 +1,68 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+
+<PageTitle>Вход — Zeno</PageTitle>
+
+<main class="auth-page">
+    <section class="auth-card">
+        <a href="/" class="auth-logo-link">
+            <img src="zeno_icon_clean_transparent.svg" alt="Zeno" />
+            <span>Zeno</span>
+        </a>
+
+        <p class="auth-eyebrow">Добро пожаловать обратно</p>
+        <h1>Вход в аккаунт</h1>
+        <p class="auth-subtitle">Вернитесь к своему пространству с задачами, календарём, заметками, фокус-сессиями и трекерами.</p>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="auth-alert">@ErrorMessage</div>
+        }
+
+        <form method="post" action="/auth/login" class="auth-form">
+            <input type="hidden" name="returnUrl" value="@ResolvedReturnUrl" />
+
+            <label>
+                <span>Email</span>
+                <input name="email" type="email" autocomplete="email" required placeholder="name@example.com" />
+            </label>
+
+            <label>
+                <span>Пароль</span>
+                <input name="password" type="password" autocomplete="current-password" required placeholder="Введите пароль" />
+            </label>
+
+            <button type="submit" class="btn btn-dark auth-submit">Войти</button>
+        </form>
+
+        <p class="auth-switch">Нет аккаунта? <a href="@($"/register?returnUrl={Uri.EscapeDataString(ResolvedReturnUrl)}")">Зарегистрироваться</a></p>
+    </section>
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string ResolvedReturnUrl => NormalizeReturnUrl(ReturnUrl);
+
+    private string? ErrorMessage => Error switch
+    {
+        "login" => "Не удалось войти: проверьте email и пароль.",
+        _ when !string.IsNullOrWhiteSpace(Error) => "Не удалось выполнить вход. Попробуйте ещё раз.",
+        _ => null
+    };
+
+    private static string NormalizeReturnUrl(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl))
+            return "/workspace";
+
+        return returnUrl.StartsWith("/", StringComparison.Ordinal) && !returnUrl.StartsWith("//", StringComparison.Ordinal)
+            ? returnUrl
+            : "/workspace";
+    }
+}

@@ -1,0 +1,76 @@
+@page "/register"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+
+<PageTitle>Регистрация — Zeno</PageTitle>
+
+<main class="auth-page">
+    <section class="auth-card">
+        <a href="/" class="auth-logo-link">
+            <img src="zeno_icon_clean_transparent.svg" alt="Zeno" />
+            <span>Zeno</span>
+        </a>
+
+        <p class="auth-eyebrow">Новый пользователь</p>
+        <h1>Создать аккаунт</h1>
+        <p class="auth-subtitle">После регистрации у вас появится личное пространство, где можно собрать задачи, заметки, календарь и нужные виджеты.</p>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="auth-alert">@ErrorMessage</div>
+        }
+
+        <form method="post" action="/auth/register" class="auth-form">
+            <input type="hidden" name="returnUrl" value="@ResolvedReturnUrl" />
+
+            <label>
+                <span>Имя</span>
+                <input name="name" type="text" autocomplete="name" required maxlength="80" placeholder="Например, Ксения" />
+            </label>
+
+            <label>
+                <span>Email</span>
+                <input name="email" type="email" autocomplete="email" required placeholder="name@example.com" />
+            </label>
+
+            <label>
+                <span>Пароль</span>
+                <input name="password" type="password" autocomplete="new-password" required minlength="6" placeholder="Минимум 6 символов" />
+            </label>
+
+            <button type="submit" class="btn btn-dark auth-submit">Создать аккаунт</button>
+        </form>
+
+        <p class="auth-switch">Уже есть аккаунт? <a href="@($"/login?returnUrl={Uri.EscapeDataString(ResolvedReturnUrl)}")">Войти</a></p>
+    </section>
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string ResolvedReturnUrl => NormalizeReturnUrl(ReturnUrl);
+
+    private string? ErrorMessage => Error switch
+    {
+        "name" => "Введите имя пользователя.",
+        "email" => "Введите корректный email.",
+        "password" => "Пароль должен содержать минимум 6 символов.",
+        "exists" => "Пользователь с таким email уже существует.",
+        _ when !string.IsNullOrWhiteSpace(Error) => "Не удалось создать аккаунт. Попробуйте ещё раз.",
+        _ => null
+    };
+
+    private static string NormalizeReturnUrl(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl))
+            return "/workspace";
+
+        return returnUrl.StartsWith("/", StringComparison.Ordinal) && !returnUrl.StartsWith("//", StringComparison.Ordinal)
+            ? returnUrl
+            : "/workspace";
+    }
+}

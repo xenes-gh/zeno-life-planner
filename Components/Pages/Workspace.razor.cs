@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using Microsoft.AspNetCore.Components.Authorization;
+using System.Security.Claims;
 using Zeno.Models;
 using Zeno.Services;
 using Zeno.Components;
@@ -12,6 +14,8 @@ public partial class Workspace : ComponentBase, IAsyncDisposable
     [Inject] private PlannerStateService PlannerState { get; set; } = default!;
     [Inject] private UiFeedbackService UiFeedback { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+    [Inject] private AppDatabaseService Database { get; set; } = default!;
 
     private const int GridSize = 20;
     private const int CanvasPadding = 24;
@@ -52,6 +56,7 @@ public partial class Workspace : ComponentBase, IAsyncDisposable
     private CancellationTokenSource? autoSaveCts;
     private bool hasSaveError;
     private bool isHydrating;
+    private string currentUserId = string.Empty;
 
     private WorkspaceInfo CurrentWorkspace => ResolveCurrentWorkspace();
     private string WorkspaceStyle => $"--workspace-accent: {CurrentWorkspace.AccentColor};";
@@ -61,8 +66,11 @@ public partial class Workspace : ComponentBase, IAsyncDisposable
     private IEnumerable<WorkspaceTemplateVm> EmptyTemplates => builtInTemplates.Where(x => x.Category == TemplateCategory.Empty);
     private IEnumerable<WorkspaceTemplateVm> ReadyTemplates => builtInTemplates.Where(x => x.Category == TemplateCategory.Ready);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
         InitializeTemplates();
         InitializeDefaultWorkspaces();
         widgets = workspaceWidgets[currentWorkspaceId];

@@ -1,6 +1,27 @@
-﻿<Router AppAssembly="typeof(Program).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
-    </Found>
-</Router>
+<CascadingAuthenticationState>
+    <Router AppAssembly="typeof(Program).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+                <NotAuthorized>
+                    <RedirectToLogin />
+                </NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <LayoutView Layout="typeof(Layout.MainLayout)">
+                <main class="auth-page app-welcome-page">
+                    <section class="auth-card not-found-card">
+                        <p class="auth-eyebrow">404</p>
+                        <h1>Страница не найдена</h1>
+                        <p>Такого раздела в Zeno нет. Вернитесь на главную страницу или откройте рабочее пространство.</p>
+                        <div class="auth-actions">
+                            <a class="btn btn-dark" href="/">На главную</a>
+                            <a class="btn btn-light" href="/workspace">Открыть Zeno</a>
+                        </div>
+                    </section>
+                </main>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

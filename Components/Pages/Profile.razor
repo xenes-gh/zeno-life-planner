@@ -1,0 +1,67 @@
+@page "/profile"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthStateProvider
+@inject AppDatabaseService Database
+
+<PageTitle>Профиль — Zeno</PageTitle>
+
+<main class="auth-page profile-page">
+    <section class="auth-card profile-card">
+        <a href="/workspace" class="auth-logo-link">
+            <img src="zeno_icon_clean_transparent.svg" alt="Zeno" />
+            <span>Zeno</span>
+        </a>
+
+        <p class="auth-eyebrow">Профиль</p>
+        <h1>@(user?.Name ?? "Пользователь")</h1>
+        <p class="auth-subtitle">Это личный аккаунт Zeno. Через него открывается ваше пространство с задачами, заметками, событиями и виджетами.</p>
+
+        @if (user is null)
+        {
+            <div class="auth-alert">Не удалось загрузить данные профиля.</div>
+        }
+        else
+        {
+            <dl class="profile-details">
+                <div>
+                    <dt>Email</dt>
+                    <dd>@user.Email</dd>
+                </div>
+                <div>
+                    <dt>Создан</dt>
+                    <dd>@user.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</dd>
+                </div>
+                <div>
+                    <dt>Последний вход</dt>
+                    <dd>@(user.LastLoginAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "текущая сессия")</dd>
+                </div>
+                <div>
+                    <dt>Пространство</dt>
+                    <dd>личный холст · задачи · заметки · трекеры</dd>
+                </div>
+            </dl>
+        }
+
+        <div class="auth-actions profile-actions">
+            <a class="btn btn-dark" href="/workspace">Открыть пространство</a>
+            <form method="post" action="/auth/logout">
+                <button class="btn btn-light" type="submit">Выйти</button>
+            </form>
+        </div>
+    </section>
+</main>
+
+@code {
+    private AppUser? user;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!string.IsNullOrWhiteSpace(userId))
+            user = await Database.GetUserByIdAsync(userId);
+    }
+}

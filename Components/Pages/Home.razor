@@ -1,9 +1,85 @@
 @page "/"
-@inject NavigationManager Navigation
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
 
-@code {
-    protected override void OnInitialized()
-    {
-         Navigation.NavigateTo("/workspace");
-    }
-}
+<PageTitle>Zeno — планирование жизни</PageTitle>
+
+<main class="welcome-page">
+    <section class="welcome-hero">
+        <div class="welcome-hero-content">
+            <div class="welcome-brand-row">
+                <img src="zeno_icon_clean_transparent.svg" alt="Zeno" class="welcome-logo" />
+                <span>Zeno</span>
+            </div>
+            <h1>Соберите день, цели и привычки в одном рабочем пространстве</h1>
+            <p class="welcome-lead">
+                Zeno помогает видеть задачи, заметки, события, фокус-сессии, привычки и настроение как единую систему, а не набор разрозненных списков.
+            </p>
+
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <div class="welcome-user-card">
+                        <span>Вы вошли как</span>
+                        <strong>@auth.User.Identity?.Name</strong>
+                    </div>
+                    <div class="auth-actions">
+                        <a class="btn btn-dark" href="/workspace">Открыть рабочее пространство</a>
+                        <a class="btn btn-light" href="/profile">Профиль</a>
+                    </div>
+                </Authorized>
+                <NotAuthorized>
+                    <div class="auth-actions">
+                        <a class="btn btn-dark" href="/register">Начать работу</a>
+                        <a class="btn btn-light" href="/login">Войти</a>
+                    </div>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+
+        <div class="welcome-preview ds-panel">
+            <div class="welcome-preview-top">
+                <span></span><span></span><span></span>
+            </div>
+            <div class="welcome-preview-grid">
+                <article class="welcome-mini-card wide">
+                    <span>Сегодня</span>
+                    <strong>3 задачи · 1 событие</strong>
+                    <p>Главный фокус дня уже выбран.</p>
+                </article>
+                <article class="welcome-mini-card">
+                    <span>Фокус</span>
+                    <strong>25:00</strong>
+                    <p>Готово к сессии.</p>
+                </article>
+                <article class="welcome-mini-card">
+                    <span>Привычки</span>
+                    <strong>4 / 6</strong>
+                    <p>Прогресс за день.</p>
+                </article>
+                <article class="welcome-mini-card wide muted">
+                    <span>Заметка</span>
+                    <strong>Идеи на неделю</strong>
+                    <p>Разобрать приоритеты, добавить дедлайны, запланировать отдых.</p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="welcome-features" aria-label="Возможности приложения">
+        <article>
+            <span class="feature-icon">🗓️</span>
+            <h2>План дня</h2>
+            <p>Задачи, заметки, календарь и ближайшие события собраны в одном месте, чтобы видеть приоритеты и не терять дедлайны.</p>
+        </article>
+        <article>
+            <span class="feature-icon">🎯</span>
+            <h2>Фокус и трекеры</h2>
+            <p>Фокус-сессии, привычки, настроение, активность и другие личные трекеры помогают держать ритм и замечать прогресс.</p>
+        </article>
+        <article>
+            <span class="feature-icon">🧩</span>
+            <h2>Гибкий холст</h2>
+            <p>Виджеты можно собирать под свой сценарий: учёба, работа, здоровье, проекты или план дня.</p>
+        </article>
+    </section>
+</main>

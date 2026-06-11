@@ -92,7 +92,10 @@ public partial class Workspace
     {
         try
         {
-            await JS.InvokeVoidAsync("workspaceStorage.save", StorageKey, BuildSnapshot());
+            if (string.IsNullOrWhiteSpace(currentUserId))
+                throw new InvalidOperationException("User identifier is not available.");
+
+            await Database.SaveWorkspaceSnapshotAsync(currentUserId, BuildSnapshot());
             hasSaveError = false;
         }
         catch
@@ -108,7 +111,11 @@ public partial class Workspace
         try
         {
             isHydrating = true;
-            var snapshot = await JS.InvokeAsync<WorkspacePersistenceSnapshot?>("workspaceStorage.load", StorageKey);
+
+            if (string.IsNullOrWhiteSpace(currentUserId))
+                return;
+
+            var snapshot = await Database.LoadWorkspaceSnapshotAsync(currentUserId);
             if (snapshot is null || snapshot.Workspaces.Count == 0 || snapshot.WorkspaceWidgets.Count == 0)
             {
                 hasSaveError = false;
@@ -121,7 +128,7 @@ public partial class Workspace
         catch
         {
             hasSaveError = true;
-            UiFeedback.ShowWarning("Не удалось восстановить сохранённое состояние. Загружена стандартная версия.");
+            UiFeedback.ShowWarning("Не удалось восстановить сохранённое состояние из базы данных. Загружена стандартная версия.");
         }
         finally
         {
